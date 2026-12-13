@@ -33,24 +33,43 @@
 }
 
 :root[data-theme='dark'] .porcelain-stage {
-  --porcelain-stage-bg: linear-gradient(180deg, #161418 0%, #110f13 100%);
-  --porcelain-stage-glow: rgba(255, 255, 255, 0.055);
-  --porcelain-slab-bg: linear-gradient(155deg, #26222a 0%, #201d24 65%, #1c1920 100%);
-  --porcelain-slab-border: rgba(255, 255, 255, 0.09);
-  --porcelain-shadow-dark: rgba(0, 0, 0, 0.66);
-  --porcelain-shadow-light: rgba(255, 255, 255, 0.06);
-  --porcelain-inset-rim: rgba(255, 255, 255, 0.09);
-  --porcelain-well-bg: #151318;
-  --porcelain-well-dark: rgba(0, 0, 0, 0.64);
-  --porcelain-well-light: rgba(255, 255, 255, 0.055);
-  --porcelain-ink: #f5f1ec;
-  --porcelain-ink-muted: #b0a69e;
-  --porcelain-accent: #34d399;
-  --porcelain-accent-soft: rgba(52, 211, 153, 0.18);
-  --porcelain-accent-glow: rgba(52, 211, 153, 0.52);
-  --porcelain-detent-off: rgba(255, 255, 255, 0.16);
+  /* Night Mode Login: Ink Black + Soft Lilac + Lava Orange */
+  --porcelain-stage-bg:
+    radial-gradient(circle at 84% 16%, rgba(255, 87, 25, 0.10), transparent 44%),
+    linear-gradient(180deg, #0a0a0e 0%, #060609 100%);
+  --porcelain-stage-glow: rgba(203, 184, 246, 0.11);
+  --porcelain-slab-bg: linear-gradient(155deg, #1a1824 0%, #14131c 65%, #100f17 100%);
+  --porcelain-slab-border: rgba(214, 199, 247, 0.14);
+  --porcelain-shadow-dark: rgba(0, 0, 0, 0.78);
+  --porcelain-shadow-light: rgba(203, 184, 246, 0.07);
+  --porcelain-inset-rim: rgba(214, 199, 247, 0.12);
+  --porcelain-well-bg: #08080c;
+  --porcelain-well-dark: rgba(0, 0, 0, 0.78);
+  --porcelain-well-light: rgba(203, 184, 246, 0.065);
+  --porcelain-ink: #f3eeff;
+  --porcelain-ink-muted: #c8b6f2;
+  --porcelain-accent: #ff5719;
+  --porcelain-accent-soft: rgba(255, 87, 25, 0.18);
+  --porcelain-accent-glow: rgba(255, 114, 59, 0.62);
+  --porcelain-detent-off: rgba(203, 184, 246, 0.22);
   --porcelain-error: #fca5a5;
-  --porcelain-cap-bg: linear-gradient(155deg, #2d2933 0%, #201d24 100%);
+  --porcelain-cap-bg: linear-gradient(155deg, #211f2d 0%, #161520 100%);
+}
+
+:root[data-theme='dark'] .porcelain-submit {
+  background: linear-gradient(180deg, #ff723b 0%, #ff5719 100%);
+  color: #0a0a0e;
+  border-color: rgba(255, 214, 186, 0.35);
+  box-shadow:
+    0 12px 26px -6px rgba(255, 87, 25, 0.45),
+    var(--sx) var(--sy) 18px var(--porcelain-shadow-dark),
+    inset 0 1.5px 3px rgba(255, 224, 200, 0.45);
+}
+
+:root[data-theme='dark'] .porcelain-submit:active:not(:disabled) {
+  box-shadow:
+    0 4px 12px -4px rgba(255, 87, 25, 0.34),
+    inset 0 3px 6px rgba(112, 24, 0, 0.58);
 }
 
 .porcelain-slab {

@@ -29,7 +29,7 @@ export function ThemeProvider({ children }) {
 
     const metaTheme = document.querySelector('meta[name="theme-color"]')
     if (metaTheme) {
-      metaTheme.setAttribute('content', theme === 'dark' ? '#161418' : '#f3ede6')
+      metaTheme.setAttribute('content', theme === 'dark' ? '#0a0a0e' : '#f3ede6')
     }
 
     try {
