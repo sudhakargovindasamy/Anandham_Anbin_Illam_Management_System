@@ -16,7 +16,7 @@ body {
   caret-color: var(--color-primary);
   background-color: var(--color-bg-canvas);
   background-image: var(--canvas-ambient-image);
-  background-attachment: fixed;
+  background-attachment: scroll;
   transition: background-color 220ms var(--ease-ui), color 220ms var(--ease-ui);
   -webkit-font-smoothing: antialiased;
 }
@@ -173,11 +173,40 @@ button {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+  html {
+    scroll-behavior: auto;
+  }
+
+  .card-interactive,
+  .kpi-cell,
+  .btn,
+  .start-option-card,
+  .phone-bottom-link,
+  .mobile-story-ring {
+    transition-property: background-color, border-color, color, opacity, box-shadow;
+  }
+
+  .card-interactive:hover,
+  .kpi-cell:hover,
+  .btn:hover:not(:disabled),
+  .btn:active:not(:disabled),
+  .start-option-card:hover:not(:disabled),
+  .phone-bottom-link:active,
+  .mobile-story-item:active .mobile-story-ring {
+    transform: none;
+  }
+
+  .spinner {
+    animation: spinner-pulse 1.5s ease-in-out infinite;
+  }
+}
+
+@keyframes spinner-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
   }
 }

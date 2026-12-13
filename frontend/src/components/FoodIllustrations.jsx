@@ -11,7 +11,7 @@ export function FoodIllustration({ kind = 'empty-plate', size = 84 }) {
     case 'cooking-pot':
       return (
         <svg {...shared}>
-          <circle cx="48" cy="48" r="42" fill="#FEF2F2" />
+          <circle cx="48" cy="48" r="42" fill="var(--color-primary-soft)" />
           <path d="M35 28c0-3 2.5-4.5 2.5-7.5" stroke="#B91C1C" strokeWidth="2.2" strokeLinecap="round" />
           <path d="M48 26c0-3 2.5-4.5 2.5-7.5" stroke="#B91C1C" strokeWidth="2.2" strokeLinecap="round" />
           <path d="M61 28c0-3 2.5-4.5 2.5-7.5" stroke="#B91C1C" strokeWidth="2.2" strokeLinecap="round" />
@@ -24,7 +24,7 @@ export function FoodIllustration({ kind = 'empty-plate', size = 84 }) {
     case 'clean-kitchen':
       return (
         <svg {...shared}>
-          <circle cx="48" cy="48" r="42" fill="#F0FDFA" />
+          <circle cx="48" cy="48" r="42" fill="var(--color-accent-teal-soft)" />
           <rect x="24" y="54" width="48" height="14" rx="3" fill="#FFFFFF" stroke="#18181B" strokeWidth="2.2" />
           <path d="M32 54V37a4 4 0 0 1 4-4h24a4 4 0 0 1 4 4v17" fill="#FFFFFF" stroke="#18181B" strokeWidth="2.2" />
           <path d="M48 22l2 4.5 4.5 2-4.5 2-2 4.5-2-4.5-4.5-2 4.5-2 2-4.5z" fill="#0F766E" />
@@ -35,7 +35,7 @@ export function FoodIllustration({ kind = 'empty-plate', size = 84 }) {
     case 'empty-plate':
       return (
         <svg {...shared}>
-          <circle cx="48" cy="48" r="42" fill="#FEF2F2" />
+          <circle cx="48" cy="48" r="42" fill="var(--color-primary-soft)" />
           <circle cx="48" cy="50" r="21" fill="#FFFFFF" stroke="#18181B" strokeWidth="2.2" />
           <circle cx="48" cy="50" r="13.5" stroke="#FECACA" strokeWidth="2" />
           <path d="M20 34v14a3 3 0 0 0 6 0V34M23 34v30" stroke="#B91C1C" strokeWidth="2.2" strokeLinecap="round" />
@@ -45,7 +45,7 @@ export function FoodIllustration({ kind = 'empty-plate', size = 84 }) {
     case 'bell-quiet':
       return (
         <svg {...shared}>
-          <circle cx="48" cy="48" r="42" fill="#FEF2F2" />
+          <circle cx="48" cy="48" r="42" fill="var(--color-primary-soft)" />
           <path d="M61 44a13 13 0 0 0-26 0c0 12-5 15-5 15h36s-5-3-5-15z" fill="#FFFFFF" stroke="#18181B" strokeWidth="2.2" strokeLinejoin="round" />
           <path d="M44 63a4.5 4.5 0 0 0 8 0" stroke="#B91C1C" strokeWidth="2.2" strokeLinecap="round" />
           <circle cx="62" cy="30" r="4.5" fill="#B91C1C" />
@@ -54,7 +54,7 @@ export function FoodIllustration({ kind = 'empty-plate', size = 84 }) {
     case 'roster':
       return (
         <svg {...shared}>
-          <circle cx="48" cy="48" r="42" fill="#FEF2F2" />
+          <circle cx="48" cy="48" r="42" fill="var(--color-primary-soft)" />
           <rect x="26" y="25" width="44" height="48" rx="6" fill="#FFFFFF" stroke="#18181B" strokeWidth="2.2" />
           <circle cx="48" cy="42" r="6.5" fill="#FECACA" stroke="#B91C1C" strokeWidth="2" />
           <path d="M36 60c0-5 5.4-8 12-8s12 3 12 8" stroke="#18181B" strokeWidth="2.2" strokeLinecap="round" />

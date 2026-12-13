@@ -1,49 +1,58 @@
+import { Suspense, lazy } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
+import { LoadingSpinner } from './components/LoadingSpinner'
 import { ProtectedRoute } from './components/ProtectedRoute'
 import { AppLayout } from './layouts/AppLayout'
-import { ChangePasswordPage } from './pages/ChangePasswordPage'
-import { CleaningPage } from './pages/CleaningPage'
-import { CookingPage } from './pages/CookingPage'
-import { DashboardPage } from './pages/DashboardPage'
-import { FoodPage } from './pages/FoodPage'
-import { HistoryPage } from './pages/HistoryPage'
 import { LoginPage } from './pages/LoginPage'
-import { MembersPage } from './pages/MembersPage'
-import { NotificationsPage } from './pages/NotificationsPage'
-import { ProfilePage } from './pages/ProfilePage'
+
+const DashboardPage = lazy(() => import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })))
+const CookingPage = lazy(() => import('./pages/CookingPage').then((m) => ({ default: m.CookingPage })))
+const CleaningPage = lazy(() => import('./pages/CleaningPage').then((m) => ({ default: m.CleaningPage })))
+const FoodPage = lazy(() => import('./pages/FoodPage').then((m) => ({ default: m.FoodPage })))
+const MembersPage = lazy(() => import('./pages/MembersPage').then((m) => ({ default: m.MembersPage })))
+const NotificationsPage = lazy(() =>
+  import('./pages/NotificationsPage').then((m) => ({ default: m.NotificationsPage }))
+)
+const HistoryPage = lazy(() => import('./pages/HistoryPage').then((m) => ({ default: m.HistoryPage })))
+const ProfilePage = lazy(() => import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage })))
+const ChangePasswordPage = lazy(() =>
+  import('./pages/ChangePasswordPage').then((m) => ({ default: m.ChangePasswordPage }))
+)
 
 export function App() {
   return (
-    <Routes>
-      <Route path="/login" element={<LoginPage />} />
+    <Suspense fallback={<LoadingSpinner label="Loading page..." />}>
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
 
-      <Route
-        element={
-          <ProtectedRoute>
-            <AppLayout />
-          </ProtectedRoute>
-        }
-      >
-        <Route path="/" element={<DashboardPage />} />
-        <Route path="/cooking" element={<CookingPage />} />
-        <Route path="/cleaning" element={<CleaningPage />} />
-        <Route path="/food" element={<FoodPage />} />
         <Route
-          path="/members"
           element={
-            <ProtectedRoute requiredRole="ADMIN">
-              <MembersPage />
+            <ProtectedRoute>
+              <AppLayout />
             </ProtectedRoute>
           }
-        />
-        <Route path="/notifications" element={<NotificationsPage />} />
-        <Route path="/history" element={<HistoryPage />} />
-        <Route path="/profile" element={<ProfilePage />} />
-        <Route path="/account/password" element={<ChangePasswordPage />} />
-      </Route>
+        >
+          <Route path="/" element={<DashboardPage />} />
+          <Route path="/cooking" element={<CookingPage />} />
+          <Route path="/cleaning" element={<CleaningPage />} />
+          <Route path="/food" element={<FoodPage />} />
+          <Route
+            path="/members"
+            element={
+              <ProtectedRoute requiredRole="ADMIN">
+                <MembersPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="/notifications" element={<NotificationsPage />} />
+          <Route path="/history" element={<HistoryPage />} />
+          <Route path="/profile" element={<ProfilePage />} />
+          <Route path="/account/password" element={<ChangePasswordPage />} />
+        </Route>
 
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </Suspense>
   )
 }
 
