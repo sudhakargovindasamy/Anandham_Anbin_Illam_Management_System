@@ -61,3 +61,14 @@ Anandham-Night-Food-Monitor/
    npm run lint
    npm run dev
    ```
+
+## Production Deployment
+
+- **Backend (Render via Docker):**
+  - Root Directory: `backend`
+  - Language / Runtime: **Docker** (uses `backend/Dockerfile`, Java 21 + Maven multi-stage build)
+  - Health Check Path: `/actuator/health`
+  - Keep-Warm Workflow: `.github/workflows/keep-render-warm.yml` pings `RENDER_HEALTH_URL` every 10 minutes to prevent cold starts.
+- **Frontend (Firebase Hosting):**
+  - Build command: `cd frontend && npm ci && npm run build`
+  - Public directory: `frontend/dist` (SPA rewrite `** -> /index.html`, with `manifest.webmanifest` & `sw.js` for PWA installability)
