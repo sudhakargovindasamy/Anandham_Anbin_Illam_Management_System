@@ -1,12 +1,12 @@
 :root {
   /* Light Claymorphism Palette: Warm Porcelain Clay & Rich Terracotta Crimson */
-  --color-bg-canvas: #f3ede6;
-  --color-bg-canvas-accent: #e9dfd4;
-  --color-bg-subtle: #ede5dc;
-  --color-surface: #fffcfa;
+  --color-bg-canvas: #e4dbd0;
+  --color-bg-canvas-accent: #d9cec0;
+  --color-bg-subtle: #ded4c7;
+  --color-surface: #ffffff;
   --color-surface-elevated: #ffffff;
   --color-surface-hover: #fbf6f1;
-  --color-surface-recessed: #f5efe8;
+  --color-surface-recessed: #f3ece4;
 
   --color-primary: #be1e1e;
   --color-primary-bright: #d42b2b;
@@ -29,8 +29,8 @@
   --color-text-inverse: #ffffff;
 
   /* Clay Rim & Hairline Borders */
-  --color-border: rgba(255, 255, 255, 0.86);
-  --color-border-subtle: rgba(168, 146, 130, 0.22);
+  --color-border: rgba(255, 255, 255, 0.92);
+  --color-border-subtle: rgba(116, 94, 76, 0.24);
   --color-border-strong: rgba(146, 124, 108, 0.34);
   --color-rule: rgba(168, 146, 130, 0.18);
   --color-primary-rim: rgba(255, 225, 225, 0.32);
@@ -95,9 +95,9 @@
 
   /* Claymorphism Sculpted Depth Layers (Light) */
   --clay-shadow-card:
-    0 14px 28px -8px rgba(72, 48, 34, 0.11),
-    0 4px 10px -2px rgba(72, 48, 34, 0.06),
-    inset 0 2px 4px rgba(255, 255, 255, 0.94),
+    0 16px 32px -8px rgba(58, 38, 24, 0.16),
+    0 5px 12px -2px rgba(58, 38, 24, 0.09),
+    inset 0 2px 4px rgba(255, 255, 255, 0.96),
     inset -3px -5px 12px rgba(178, 152, 134, 0.16);
 
   --clay-shadow-tile:
@@ -191,12 +191,14 @@
     inset -3px 0 8px rgba(178, 152, 134, 0.10);
 
   --clay-shadow-topbar:
-    0 10px 24px -8px rgba(72, 48, 34, 0.12),
-    inset 0 -2px 4px rgba(178, 152, 134, 0.10);
+    0 12px 28px -6px rgba(58, 38, 24, 0.18),
+    0 4px 10px -2px rgba(58, 38, 24, 0.09),
+    inset 0 -2px 4px rgba(178, 152, 134, 0.12);
 
   --clay-shadow-bottom-nav:
-    0 -10px 28px -6px rgba(72, 48, 34, 0.12),
-    inset 0 2px 4px rgba(255, 255, 255, 0.94);
+    0 -10px 30px -6px rgba(58, 38, 24, 0.18),
+    0 10px 24px -6px rgba(58, 38, 24, 0.16),
+    inset 0 2px 4px rgba(255, 255, 255, 0.96);
 
   --clay-bg-today-cooking: linear-gradient(180deg, #fffbfa 0%, #fff6f5 100%);
   --clay-shadow-today-cooking:

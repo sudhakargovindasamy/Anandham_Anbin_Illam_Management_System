@@ -2,6 +2,7 @@ package com.anandham.foodmonitor.service;
 
 import com.anandham.foodmonitor.dto.MyNotificationsResponse;
 import com.anandham.foodmonitor.dto.NotificationDto;
+import com.anandham.foodmonitor.entity.AssignmentStatus;
 import com.anandham.foodmonitor.entity.CleaningAssignment;
 import com.anandham.foodmonitor.entity.CookingAssignment;
 import com.anandham.foodmonitor.entity.Member;
@@ -140,12 +141,57 @@ public class NotificationService {
         return created;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
+    public int dispatchSameDayReminders(LocalDate today) {
+        int created = 0;
+
+        CookingAssignment cooking = cookingAssignmentRepository.findByAssignmentDate(today).orElse(null);
+        if (cooking != null && cooking.getStatus() == AssignmentStatus.PENDING) {
+            List<Member> cooks = cooking.getMembers().stream().map(s -> s.getMember()).toList();
+            String title = "Today's Cooking Schedule (" + today + ")";
+            for (Member cook : cooks) {
+                boolean alreadySent = notificationRepository.existsByRecipientMemberIdAndTypeAndReferenceDateAndChannelAndTitle(
+                        cook.getId(), NotificationType.UPCOMING_REMINDER, today, NotificationChannel.IN_APP, title);
+                if (!alreadySent) {
+                    String partnerText = formatPartnerText(cook, cooks);
+                    dispatchDualChannel(
+                            cook,
+                            NotificationType.UPCOMING_REMINDER,
+                            title,
+                            "Anbin Illam: Today (" + today + ") is your cooking schedule" + partnerText + ".",
+                            today);
+                    created++;
+                }
+            }
+        }
+
+        CleaningAssignment cleaning = cleaningAssignmentRepository.findByAssignmentDate(today).orElse(null);
+        if (cleaning != null && cleaning.getStatus() == AssignmentStatus.PENDING) {
+            Member cleaner = cleaning.getMember();
+            String title = "Today's Cleaning Schedule (" + today + ")";
+            boolean alreadySent = notificationRepository.existsByRecipientMemberIdAndTypeAndReferenceDateAndChannelAndTitle(
+                    cleaner.getId(), NotificationType.UPCOMING_REMINDER, today, NotificationChannel.IN_APP, title);
+            if (!alreadySent) {
+                dispatchDualChannel(
+                        cleaner,
+                        NotificationType.UPCOMING_REMINDER,
+                        title,
+                        "Anbin Illam: Today (" + today + ") is your kitchen cleaning schedule.",
+                        today);
+                created++;
+            }
+        }
+
+        return created;
+    }
+
+    @Transactional
     public MyNotificationsResponse getMyNotifications() {
         User current = currentUserService.requireCurrentUser();
         if (current.getMember() == null) {
             return new MyNotificationsResponse(0, List.of());
         }
+        dispatchSameDayReminders(LocalDate.now());
         Long memberId = current.getMember().getId();
         List<NotificationDto> items = notificationRepository
                 .findByRecipientMemberIdAndChannelOrderByCreatedAtDesc(memberId, NotificationChannel.IN_APP)

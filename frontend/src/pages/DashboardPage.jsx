@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useOutletContext } from 'react-router-dom'
 import { Alert } from '../components/Alert'
 import { MemberAvatar } from '../components/Avatar'
 import { Badge } from '../components/Badge'
@@ -17,8 +17,16 @@ import { cleaningApi, cookingApi, dashboardApi, foodApi, notificationsApi, signu
 import { formatApiError } from '../services/apiClient'
 import { addDaysIso, formatDisplayDate, todayIsoDate } from '../utils/date'
 
+function buildWhatsAppUrl(phoneNumber, dutyLabel) {
+  const digits = String(phoneNumber || '').replace(/\D/g, '')
+  if (!digits) return ''
+  const text = `Anbin Illam: Reminder - Today is your ${dutyLabel} schedule.`
+  return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`
+}
+
 export function DashboardPage() {
   const { user, isAdmin, isMember, unreadCount, setUnreadCount } = useAuth()
+  const { openNotifications } = useOutletContext() || {}
   const [summary, setSummary] = useState(null)
   const [myCooking, setMyCooking] = useState([])
   const [myCleaning, setMyCleaning] = useState([])
@@ -209,15 +217,6 @@ export function DashboardPage() {
 
   const firstName = (user?.fullName || user?.username || 'Member').split(' ')[0]
 
-  const mobileStories = [
-    { to: `/food?date=${activeDate || ''}`, label: 'Night Meal', icon: 'dish', tone: 'cooking' },
-    { to: '/cooking', label: 'Cooking', icon: 'cooking', tone: 'cooking' },
-    { to: '/cleaning', label: 'Cleaning', icon: 'cleaning', tone: 'cleaning' },
-    { to: '/notifications', label: unreadCount > 0 ? `Alerts (${unreadCount})` : 'Alerts', icon: 'bell', tone: 'cooking' },
-    { to: '/history', label: 'History', icon: 'history', tone: 'cooking' },
-    ...(isAdmin ? [{ to: '/members', label: 'Members', icon: 'members', tone: 'cooking' }] : []),
-  ]
-
   const unreadAlerts = recentAlerts.filter((n) => !n.read).slice(0, 2)
   const displayAlerts = unreadAlerts.length > 0 ? unreadAlerts : recentAlerts.slice(0, 2)
   const preparingCooks =
@@ -266,27 +265,28 @@ export function DashboardPage() {
               <Icon name="dish" size={14} />
               <span>View meal</span>
             </Button>
-            <Link
-              to="/notifications"
-              className="btn btn-secondary btn-sm"
-              aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : 'Notifications'}
-            >
-              <Icon name="bell" size={14} />
-              <span>{unreadCount > 0 ? unreadCount : 'Inbox'}</span>
-            </Link>
+            {openNotifications ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={openNotifications}
+                aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : 'Notifications'}
+              >
+                <Icon name="bell" size={14} />
+                <span>{unreadCount > 0 ? unreadCount : 'Inbox'}</span>
+              </Button>
+            ) : (
+              <Link
+                to="/notifications"
+                className="btn btn-secondary btn-sm"
+                aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : 'Notifications'}
+              >
+                <Icon name="bell" size={14} />
+                <span>{unreadCount > 0 ? unreadCount : 'Inbox'}</span>
+              </Link>
+            )}
           </div>
         </div>
-
-        <nav className="mobile-stories-strip" aria-label="Quick navigation shortcuts">
-          {mobileStories.map((story) => (
-            <Link key={story.to} to={story.to} className="mobile-story-item">
-              <span className={`mobile-story-ring ${story.tone === 'cleaning' ? 'cleaning' : ''}`}>
-                <Icon name={story.icon} size={20} />
-              </span>
-              <span className="mobile-story-label">{story.label}</span>
-            </Link>
-          ))}
-        </nav>
 
         <Alert tone="error" onDismiss={() => setError('')}>
           {error}
@@ -421,7 +421,20 @@ export function DashboardPage() {
                         </div>
                       </div>
                     </div>
-                    <Badge tone="cooking">#{slot.slotOrder}</Badge>
+                    <div className="row-wrap" style={{ gap: '0.35rem' }}>
+                      {isAdmin && buildWhatsAppUrl(slot.member?.phoneNumber, 'cooking') && (
+                        <a
+                          href={buildWhatsAppUrl(slot.member?.phoneNumber, 'cooking')}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn btn-secondary btn-sm"
+                          aria-label={`Send WhatsApp reminder to ${slot.member?.fullName}`}
+                        >
+                          WhatsApp
+                        </a>
+                      )}
+                      <Badge tone="cooking">#{slot.slotOrder}</Badge>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -489,6 +502,17 @@ export function DashboardPage() {
                   </div>
                 </div>
                 <div className="row-wrap" style={{ gap: '0.35rem' }}>
+                  {isAdmin && buildWhatsAppUrl(activeCleaning.member?.phoneNumber, 'cleaning') && (
+                    <a
+                      href={buildWhatsAppUrl(activeCleaning.member?.phoneNumber, 'cleaning')}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-secondary btn-sm"
+                      aria-label={`Send WhatsApp reminder to ${activeCleaning.member?.fullName}`}
+                    >
+                      WhatsApp
+                    </a>
+                  )}
                   {activeCleaning.replacementSummary && <Badge tone="info">Reassigned</Badge>}
                   <Badge tone="cleaning">Cleaner</Badge>
                 </div>
@@ -572,9 +596,15 @@ export function DashboardPage() {
                 <Icon name="bell" size={18} />
                 <div style={{ fontWeight: 700, fontSize: 'var(--text-base)' }}>Recent Alerts</div>
               </div>
-              <Link to="/notifications" className="btn btn-ghost btn-sm">
-                View all
-              </Link>
+              {openNotifications ? (
+                <Button variant="ghost" size="sm" onClick={openNotifications}>
+                  View all
+                </Button>
+              ) : (
+                <Link to="/notifications" className="btn btn-ghost btn-sm">
+                  View all
+                </Link>
+              )}
             </div>
             <div className="stack-sm" style={{ marginTop: '0.65rem' }}>
               {displayAlerts.map((alert) => (
@@ -644,7 +674,7 @@ export function DashboardPage() {
         <div className="page-header">
         <div>
           <h1 className="page-title">
-            {isAdmin ? 'Admin Kitchen Overview' : 'My Night Food & Duty Hub'}
+            {isAdmin ? 'Admin Kitchen Overview' : 'My Anbin Illam Hub'}
           </h1>
           <p className="page-subtitle">
             {showingTomorrow
@@ -653,27 +683,6 @@ export function DashboardPage() {
           </p>
         </div>
         <div className="row-wrap">
-          <Link
-            to="/notifications"
-            className="btn btn-secondary"
-            aria-label={
-              (isAdmin ? pendingSignupCount : unreadCount) > 0
-                ? `Notifications (${isAdmin ? pendingSignupCount : unreadCount} pending)`
-                : 'Notifications'
-            }
-            title="Notifications"
-          >
-            <Icon name="bell" size={17} />
-            {(isAdmin ? pendingSignupCount : unreadCount) > 0 && (
-              <Badge tone="warning">
-                {(isAdmin ? pendingSignupCount : unreadCount) > 99
-                  ? '99+'
-                  : isAdmin
-                    ? pendingSignupCount
-                    : unreadCount}
-              </Badge>
-            )}
-          </Link>
           <Button variant="secondary" onClick={() => setMealModalOpen(true)}>
             <Icon name="dish" size={16} />
             <span>{showingTomorrow ? "View tomorrow's meal" : "View today's meal"}</span>
@@ -852,7 +861,20 @@ export function DashboardPage() {
                         </div>
                       </div>
                     </div>
-                    <Badge tone="neutral">Cook {slot.slotOrder}</Badge>
+                    <div className="row-wrap" style={{ gap: '0.45rem' }}>
+                      {isAdmin && buildWhatsAppUrl(slot.member?.phoneNumber, 'cooking') && (
+                        <a
+                          href={buildWhatsAppUrl(slot.member?.phoneNumber, 'cooking')}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn btn-secondary btn-sm"
+                          aria-label={`Send WhatsApp reminder to ${slot.member?.fullName}`}
+                        >
+                          WhatsApp
+                        </a>
+                      )}
+                      <Badge tone="neutral">Cook {slot.slotOrder}</Badge>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -935,6 +957,17 @@ export function DashboardPage() {
                   </div>
                 </div>
                 <div className="row-wrap" style={{ gap: '0.35rem' }}>
+                  {isAdmin && buildWhatsAppUrl(activeCleaning.member?.phoneNumber, 'cleaning') && (
+                    <a
+                      href={buildWhatsAppUrl(activeCleaning.member?.phoneNumber, 'cleaning')}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-secondary btn-sm"
+                      aria-label={`Send WhatsApp reminder to ${activeCleaning.member?.fullName}`}
+                    >
+                      WhatsApp
+                    </a>
+                  )}
                   {activeCleaning.replacementSummary && <Badge tone="info">Reassigned</Badge>}
                   <Badge tone="cleaning">Cleaner</Badge>
                 </div>

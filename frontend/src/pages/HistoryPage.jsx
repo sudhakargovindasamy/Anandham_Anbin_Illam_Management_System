@@ -70,7 +70,7 @@ export function HistoryPage() {
       </Alert>
 
       <Card>
-        <div className="row-wrap">
+        <div className="row-wrap filter-bar">
           <InputField
             label="From"
             name="from"

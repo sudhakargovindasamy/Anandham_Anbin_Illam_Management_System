@@ -9,6 +9,7 @@ const DashboardPage = lazy(() => import('./pages/DashboardPage').then((m) => ({ 
 const CookingPage = lazy(() => import('./pages/CookingPage').then((m) => ({ default: m.CookingPage })))
 const CleaningPage = lazy(() => import('./pages/CleaningPage').then((m) => ({ default: m.CleaningPage })))
 const FoodPage = lazy(() => import('./pages/FoodPage').then((m) => ({ default: m.FoodPage })))
+const BillingPage = lazy(() => import('./pages/BillingPage').then((m) => ({ default: m.BillingPage })))
 const MembersPage = lazy(() => import('./pages/MembersPage').then((m) => ({ default: m.MembersPage })))
 const NotificationsPage = lazy(() =>
   import('./pages/NotificationsPage').then((m) => ({ default: m.NotificationsPage }))
@@ -36,6 +37,7 @@ export function App() {
           <Route path="/cooking" element={<CookingPage />} />
           <Route path="/cleaning" element={<CleaningPage />} />
           <Route path="/food" element={<FoodPage />} />
+          <Route path="/billing" element={<BillingPage />} />
           <Route
             path="/members"
             element={

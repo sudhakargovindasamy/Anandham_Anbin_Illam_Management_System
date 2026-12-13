@@ -1,0 +1,75 @@
+package com.anandham.foodmonitor.controller;
+
+import com.anandham.foodmonitor.dto.BillAnalyticsDto;
+import com.anandham.foodmonitor.dto.BillRecordDto;
+import com.anandham.foodmonitor.dto.CreateBillRequest;
+import com.anandham.foodmonitor.dto.ReviewBillRequest;
+import com.anandham.foodmonitor.entity.BillCategory;
+import com.anandham.foodmonitor.entity.BillStatus;
+import com.anandham.foodmonitor.service.BillService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/bills")
+@Tag(name = "Billing & Expense Analytics", description = "Receipt uploads, OCR bill records, admin verification, and expense analytics")
+public class BillController {
+
+    private final BillService billService;
+
+    public BillController(BillService billService) {
+        this.billService = billService;
+    }
+
+    @PostMapping
+    @Operation(summary = "Upload a new bill/receipt record (MEMBER or ADMIN)")
+    public ResponseEntity<BillRecordDto> createBill(@Valid @RequestBody CreateBillRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(billService.createBill(request));
+    }
+
+    @GetMapping("/my")
+    @Operation(summary = "Get bills uploaded by the currently authenticated user")
+    public ResponseEntity<List<BillRecordDto>> getMyBills() {
+        return ResponseEntity.ok(billService.getMyBills());
+    }
+
+    @GetMapping
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "List and filter all bills (ADMIN only)")
+    public ResponseEntity<List<BillRecordDto>> listBills(
+            @RequestParam(required = false) String month,
+            @RequestParam(required = false) BillCategory category,
+            @RequestParam(required = false) BillStatus status) {
+        return ResponseEntity.ok(billService.listBills(month, category, status));
+    }
+
+    @PatchMapping("/{id}/review")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Verify or reject an uploaded bill (ADMIN only)")
+    public ResponseEntity<BillRecordDto> reviewBill(
+            @PathVariable Long id,
+            @Valid @RequestBody ReviewBillRequest request) {
+        return ResponseEntity.ok(billService.reviewBill(id, request));
+    }
+
+    @GetMapping("/analytics")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Get monthly, daily, and category expense analytics (ADMIN only)")
+    public ResponseEntity<BillAnalyticsDto> getAnalytics(
+            @RequestParam(required = false) String month) {
+        return ResponseEntity.ok(billService.getAnalytics(month));
+    }
+}

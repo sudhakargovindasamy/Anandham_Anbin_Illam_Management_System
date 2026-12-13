@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Alert } from '../components/Alert'
+import { AppQrModal } from '../components/AppQrModal'
 import { MemberAvatar } from '../components/Avatar'
 import { Badge } from '../components/Badge'
 import { Button } from '../components/Button'
@@ -25,6 +26,7 @@ export function MembersPage() {
   const [feedback, setFeedback] = useState('')
 
   const [createOpen, setCreateOpen] = useState(false)
+  const [qrModalOpen, setQrModalOpen] = useState(false)
   const [editTarget, setEditTarget] = useState(null)
   const [credentialsTarget, setCredentialsTarget] = useState(null)
   const [credUsername, setCredUsername] = useState('')
@@ -236,7 +238,12 @@ export function MembersPage() {
             Register students, manage login accounts, and toggle active rotation eligibility
           </p>
         </div>
-        <Button onClick={openCreateModal}>+ Register Member</Button>
+        <div className="row-wrap">
+          <Button variant="secondary" onClick={() => setQrModalOpen(true)}>
+            Share App QR
+          </Button>
+          <Button onClick={openCreateModal}>+ Register Member</Button>
+        </div>
       </div>
 
       <Alert tone="error" onDismiss={() => setError('')}>
@@ -293,7 +300,7 @@ export function MembersPage() {
               }}
             />
           </div>
-          <div style={{ width: 180 }}>
+          <div style={{ flex: '1 1 180px' }}>
             <SelectField
               label="Status"
               name="statusFilter"
@@ -517,6 +524,8 @@ export function MembersPage() {
         )}
       </Card>
       </div>
+
+      <AppQrModal open={qrModalOpen} onClose={() => setQrModalOpen(false)} />
 
       <Modal
         open={createOpen}

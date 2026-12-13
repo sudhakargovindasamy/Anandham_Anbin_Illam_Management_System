@@ -5,17 +5,20 @@ import { MemberAvatar } from '../components/Avatar'
 import { Badge } from '../components/Badge'
 import { Button } from '../components/Button'
 import { Card } from '../components/Card'
+import { AppQrModal } from '../components/AppQrModal'
 import { Icon } from '../components/Icons'
+import { Modal } from '../components/Modal'
+import { PhotoCropModal } from '../components/PhotoCropModal'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { useAuth } from '../hooks/useAuth'
 import { useTheme } from '../context/ThemeContext'
 import { authApi } from '../services/api'
 import { formatApiError } from '../services/apiClient'
-import { compressAvatarImage } from '../utils/image'
+import { validateImageFile } from '../utils/image'
 
-function ProfileLinkRow({ to, icon, title, subtitle, badge }) {
+function ProfileLinkRow({ to, icon, title, subtitle, badge, onClick }) {
   return (
-    <Link to={to} className="mobile-profile-link">
+    <Link to={to} className="mobile-profile-link" onClick={onClick}>
       <div className="mobile-profile-link-main">
         <span className="mobile-profile-link-icon" aria-hidden="true">
           <Icon name={icon} size={18} />
@@ -34,13 +37,18 @@ function ProfileLinkRow({ to, icon, title, subtitle, badge }) {
 }
 
 export function ProfilePage() {
-  const { user, isAdmin, unreadCount, setUserProfile, logout } = useAuth()
+  const { user, isAdmin, setUserProfile, logout } = useAuth()
   const { isDark } = useTheme()
   const navigate = useNavigate()
   const fileInputRef = useRef(null)
+  const [cropFile, setCropFile] = useState(null)
+  const [cropError, setCropError] = useState('')
   const [photoBusy, setPhotoBusy] = useState(false)
   const [photoError, setPhotoError] = useState('')
   const [photoFeedback, setPhotoFeedback] = useState('')
+  const [accountSettingsOpen, setAccountSettingsOpen] = useState(false)
+  const [adminMenuOpen, setAdminMenuOpen] = useState(false)
+  const [qrModalOpen, setQrModalOpen] = useState(false)
 
   useEffect(() => {
     if (!photoFeedback) return undefined
@@ -48,21 +56,34 @@ export function ProfilePage() {
     return () => clearTimeout(timer)
   }, [photoFeedback])
 
-  const handlePhotoSelected = async (event) => {
+  const handlePhotoSelected = (event) => {
     const file = event.target.files?.[0]
     event.target.value = ''
     if (!file) return
 
     setPhotoError('')
     setPhotoFeedback('')
+    setCropError('')
+    try {
+      validateImageFile(file)
+      setCropFile(file)
+    } catch (err) {
+      setPhotoError(formatApiError(err, 'Unable to read selected photo'))
+    }
+  }
+
+  const handleApplyCroppedPhoto = async (compressedDataUrl) => {
+    setCropError('')
+    setPhotoError('')
+    setPhotoFeedback('')
     setPhotoBusy(true)
     try {
-      const compressedDataUrl = await compressAvatarImage(file, 256)
       const updatedUser = await authApi.updateProfilePhoto(compressedDataUrl)
       setUserProfile(updatedUser)
+      setCropFile(null)
       setPhotoFeedback('Profile photo updated. It now appears in your sidebar and profile.')
     } catch (err) {
-      setPhotoError(formatApiError(err, 'Unable to update profile photo'))
+      setCropError(formatApiError(err, 'Unable to update profile photo'))
     } finally {
       setPhotoBusy(false)
     }
@@ -89,7 +110,7 @@ export function ProfilePage() {
   }
 
   return (
-    <div className="stack-lg">
+    <div className="stack-lg page-narrow">
       <div className="page-header">
         <div>
           <h1 className="page-title">Profile &amp; Account</h1>
@@ -104,114 +125,96 @@ export function ProfilePage() {
         {photoFeedback}
       </Alert>
 
-      <Card>
-        <div className="stack-md">
-          <div className="mobile-profile-hero" style={{ flexWrap: 'wrap' }}>
-            <MemberAvatar
-              name={user?.fullName || user?.username}
-              src={user?.profilePhoto}
-              tone={isAdmin ? 'cooking' : 'cleaning'}
-              size={76}
-            />
-            <div style={{ minWidth: 0, flex: '1 1 200px' }}>
-              <div className="row-wrap" style={{ gap: '0.5rem' }}>
-                <h2 style={{ fontSize: 'var(--text-lg)', fontWeight: 700, margin: 0 }}>
-                  {user?.fullName || user?.username}
-                </h2>
-                <Badge tone={isAdmin ? 'cooking' : 'info'}>
-                  {isAdmin ? 'ADMIN' : 'MEMBER'}
-                </Badge>
-              </div>
-              <div style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)', marginTop: '0.2rem' }}>
-                Username: <span className="mono">{user?.username || '—'}</span>
-              </div>
-              {user?.memberCode && (
-                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', marginTop: '0.15rem' }}>
-                  Member ID: <span className="mono">{user.memberCode}</span>
-                </div>
-              )}
-            </div>
-            <div className="row-wrap" style={{ gap: '0.5rem' }}>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                onChange={handlePhotoSelected}
-                style={{ display: 'none' }}
-                aria-label="Upload profile photo"
-              />
-              <Button
-                variant="primary"
-                size="sm"
-                disabled={photoBusy}
-                onClick={() => fileInputRef.current?.click()}
-              >
-                {photoBusy ? 'Saving...' : user?.profilePhoto ? 'Change Photo' : 'Add Photo'}
-              </Button>
-              {user?.profilePhoto && (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={photoBusy}
-                  onClick={handleRemovePhoto}
-                >
-                  Remove
-                </Button>
-              )}
-            </div>
+      <div className="profile-hero-centered">
+        <MemberAvatar
+          name={user?.fullName || user?.username}
+          src={user?.profilePhoto}
+          tone={isAdmin ? 'cooking' : 'cleaning'}
+          size={88}
+        />
+        <div className="profile-hero-identity">
+          <div className="row-wrap" style={{ gap: '0.5rem', justifyContent: 'center' }}>
+            <h2 style={{ fontSize: 'var(--text-xl)', fontWeight: 700, margin: 0 }}>
+              {user?.fullName || user?.username}
+            </h2>
+            <Badge tone={isAdmin ? 'cooking' : 'info'}>
+              {isAdmin ? 'ADMIN' : 'MEMBER'}
+            </Badge>
           </div>
-          <p className="field-hint">
-            Upload a JPG, PNG, or WebP photo. It is cropped square automatically and displayed in your sidebar.
-          </p>
+          <div className="profile-hero-meta">
+            Username: <span className="mono">{user?.username || '—'}</span>
+          </div>
+          {user?.memberCode && (
+            <div className="profile-hero-meta profile-hero-id">
+              Member ID: <span className="mono">{user.memberCode}</span>
+            </div>
+          )}
         </div>
-      </Card>
+        <div className="row-wrap" style={{ gap: '0.5rem', justifyContent: 'center' }}>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            onChange={handlePhotoSelected}
+            style={{ display: 'none' }}
+            aria-label="Upload profile photo"
+          />
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={photoBusy}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            {photoBusy ? 'Saving...' : user?.profilePhoto ? 'Change Photo' : 'Add Photo'}
+          </Button>
+          {user?.profilePhoto && (
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={photoBusy}
+              onClick={handleRemovePhoto}
+            >
+              Remove
+            </Button>
+          )}
+        </div>
+      </div>
 
-      <Card title="Quick Access" icon="dish" noPadding>
-        <div className="mobile-profile-list">
-          <ProfileLinkRow
-            to="/food"
-            icon="food"
-            title="Daily Night Food Log"
-            subtitle="View today's meal plan or log food items"
-          />
-          <ProfileLinkRow
-            to="/notifications"
-            icon="bell"
-            title="Notifications &amp; Alerts"
-            subtitle={isAdmin ? 'Dispatch duty reminders & view SMS logs' : 'Check duty alerts and reminders'}
-            badge={unreadCount > 0 ? <Badge tone="warning">{unreadCount} unread</Badge> : null}
-          />
-          <ProfileLinkRow
-            to="/history"
-            icon="history"
-            title="Activity History"
-            subtitle="Review cooking and cleaning audit feed"
-          />
-        </div>
-      </Card>
+      <PhotoCropModal
+        open={Boolean(cropFile)}
+        file={cropFile}
+        busy={photoBusy}
+        error={cropError}
+        onClose={() => {
+          if (!photoBusy) {
+            setCropFile(null)
+            setCropError('')
+          }
+        }}
+        onApply={handleApplyCroppedPhoto}
+      />
 
       {isAdmin && (
-        <Card title="Admin Management" icon="members" noPadding>
+        <Card noPadding>
           <div className="mobile-profile-list">
-            <ProfileLinkRow
-              to="/members"
-              icon="members"
-              title="Members Directory"
-              subtitle="Register members, logins, and rotation status"
-              badge={<Badge tone="cooking">Admin</Badge>}
-            />
-            <ProfileLinkRow
-              to="/cooking"
-              icon="cooking"
-              title="Cooking Schedule Controls"
-              subtitle="Generate rotations, reassign cooks, or override status"
-            />
-            <ProfileLinkRow
-              to="/cleaning"
-              icon="cleaning"
-              title="Cleaning Schedule Controls"
-              subtitle="Generate cleaner rotations or reassign duties"
-            />
+            <button
+              type="button"
+              className="mobile-profile-link mobile-profile-toggle"
+              aria-haspopup="dialog"
+              aria-expanded={adminMenuOpen}
+              onClick={() => setAdminMenuOpen(true)}
+            >
+              <div className="mobile-profile-link-main">
+                <span className="mobile-profile-link-icon" aria-hidden="true">
+                  <Icon name="members" size={18} />
+                </span>
+                <div style={{ minWidth: 0 }}>
+                  <div className="mobile-profile-link-title">Admin Management</div>
+                  <div className="mobile-profile-link-sub">Members, schedules &amp; app QR</div>
+                </div>
+              </div>
+              <Icon name="chevronRight" size={16} />
+            </button>
           </div>
         </Card>
       )}
@@ -235,21 +238,129 @@ export function ProfilePage() {
         </div>
       </Card>
 
-      <Card title="Account Settings" icon="lock" noPadding>
+      <Card noPadding>
         <div className="mobile-profile-list">
-          <ProfileLinkRow
-            to="/account/password"
-            icon="lock"
-            title="Change Password"
-            subtitle="Update your login password"
-          />
+          <button
+            type="button"
+            className="mobile-profile-link mobile-profile-toggle"
+            aria-haspopup="dialog"
+            aria-expanded={accountSettingsOpen}
+            onClick={() => setAccountSettingsOpen(true)}
+          >
+            <div className="mobile-profile-link-main">
+              <span className="mobile-profile-link-icon" aria-hidden="true">
+                <Icon name="lock" size={18} />
+              </span>
+              <div style={{ minWidth: 0 }}>
+                <div className="mobile-profile-link-title">Account Settings</div>
+                <div className="mobile-profile-link-sub">Password &amp; security</div>
+              </div>
+            </div>
+            <Icon name="chevronRight" size={16} />
+          </button>
         </div>
       </Card>
 
-      <Button variant="danger" onClick={handleLogout} style={{ width: '100%' }}>
-        <Icon name="logout" size={16} />
-        Sign Out
-      </Button>
+      <Modal
+        open={adminMenuOpen}
+        onClose={() => setAdminMenuOpen(false)}
+        title="Admin Management"
+        centered
+        compact
+        footer={
+          <Button variant="secondary" size="sm" onClick={() => setAdminMenuOpen(false)}>
+            Close
+          </Button>
+        }
+      >
+        <div className="mobile-profile-list">
+          <ProfileLinkRow
+            to="/members"
+            icon="members"
+            title="Members Directory"
+            subtitle="Register members, logins, and rotation status"
+            badge={<Badge tone="cooking">Admin</Badge>}
+            onClick={() => setAdminMenuOpen(false)}
+          />
+          <ProfileLinkRow
+            to="/cooking"
+            icon="cooking"
+            title="Cooking Schedule Controls"
+            subtitle="Generate rotations, reassign cooks, or override status"
+            onClick={() => setAdminMenuOpen(false)}
+          />
+          <ProfileLinkRow
+            to="/cleaning"
+            icon="cleaning"
+            title="Cleaning Schedule Controls"
+            subtitle="Generate cleaner rotations or reassign duties"
+            onClick={() => setAdminMenuOpen(false)}
+          />
+          <button
+            type="button"
+            className="mobile-profile-link mobile-profile-toggle"
+            onClick={() => {
+              setAdminMenuOpen(false)
+              setQrModalOpen(true)
+            }}
+          >
+            <div className="mobile-profile-link-main">
+              <span className="mobile-profile-link-icon" aria-hidden="true">
+                <Icon name="receipt" size={18} />
+              </span>
+              <div style={{ minWidth: 0 }}>
+                <div className="mobile-profile-link-title">Share App QR Code</div>
+                <div className="mobile-profile-link-sub">Generate scannable install link</div>
+              </div>
+            </div>
+            <Icon name="chevronRight" size={16} />
+          </button>
+        </div>
+      </Modal>
+
+      <AppQrModal open={qrModalOpen} onClose={() => setQrModalOpen(false)} />
+
+      <Modal
+        open={accountSettingsOpen}
+        onClose={() => setAccountSettingsOpen(false)}
+        title="Account Settings"
+        centered
+        compact
+        footer={
+          <Button variant="secondary" size="sm" onClick={() => setAccountSettingsOpen(false)}>
+            Close
+          </Button>
+        }
+      >
+        <div className="mobile-profile-list">
+          <button
+            type="button"
+            className="mobile-profile-link mobile-profile-toggle"
+            onClick={() => {
+              setAccountSettingsOpen(false)
+              navigate('/account/password')
+            }}
+          >
+            <div className="mobile-profile-link-main">
+              <span className="mobile-profile-link-icon" aria-hidden="true">
+                <Icon name="lock" size={18} />
+              </span>
+              <div style={{ minWidth: 0 }}>
+                <div className="mobile-profile-link-title">Change Password</div>
+                <div className="mobile-profile-link-sub">Update your login password</div>
+              </div>
+            </div>
+            <Icon name="chevronRight" size={16} />
+          </button>
+        </div>
+      </Modal>
+
+      <div style={{ display: 'flex', justifyContent: 'center' }}>
+        <Button variant="danger" onClick={handleLogout}>
+          <Icon name="logout" size={16} />
+          Sign Out
+        </Button>
+      </div>
     </div>
   )
 }

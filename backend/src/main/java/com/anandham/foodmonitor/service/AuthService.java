@@ -12,6 +12,7 @@ import com.anandham.foodmonitor.security.CurrentUserService;
 import com.anandham.foodmonitor.security.JwtTokenService;
 import java.util.Base64;
 import java.util.List;
+import java.util.Locale;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -24,6 +25,7 @@ public class AuthService {
     private static final int MAX_PHOTO_DATA_URI_LENGTH = 350_000;
     private static final List<String> ALLOWED_IMAGE_PREFIXES = List.of(
             "data:image/jpeg;base64,",
+            "data:image/jpg;base64,",
             "data:image/png;base64,",
             "data:image/webp;base64,");
 
@@ -94,12 +96,16 @@ public class AuthService {
             throw new BadRequestException("Profile photo is too large (max ~250 KB after compression)");
         }
 
+        String lower = normalized.toLowerCase(Locale.ROOT);
         String matchedPrefix = ALLOWED_IMAGE_PREFIXES.stream()
-                .filter(normalized::startsWith)
+                .filter(lower::startsWith)
                 .findFirst()
                 .orElseThrow(() -> new BadRequestException(
                         "Unsupported image format. Upload a JPEG, PNG, or WebP photo."));
 
+        String canonicalPrefix = matchedPrefix.equals("data:image/jpg;base64,")
+                ? "data:image/jpeg;base64,"
+                : matchedPrefix;
         String base64Part = normalized.substring(matchedPrefix.length());
         if (base64Part.isEmpty()) {
             throw new BadRequestException("Profile photo image data is empty");
@@ -110,8 +116,8 @@ public class AuthService {
             throw new BadRequestException("Profile photo contains invalid base64 image data");
         }
 
-        current.setProfilePhoto(normalized);
-        return dtoMapper.toUserProfile(userRepository.save(current));
+        current.setProfilePhoto(canonicalPrefix + base64Part);
+        return dtoMapper.toUserProfile(userRepository.saveAndFlush(current));
     }
 
     @Transactional

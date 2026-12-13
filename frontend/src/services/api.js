@@ -173,3 +173,19 @@ export const notificationsApi = {
 export const historyApi = {
   search: (params) => apiRequest(`/api/history${buildQuery(params)}`),
 }
+
+export const billsApi = {
+  create: (payload) =>
+    apiRequest('/api/bills', {
+      method: 'POST',
+      body: payload,
+    }),
+  my: () => apiRequest('/api/bills/my'),
+  list: (params) => apiRequest(`/api/bills${buildQuery(params)}`),
+  review: (id, payload) =>
+    apiRequest(`/api/bills/${id}/review`, {
+      method: 'PATCH',
+      body: payload,
+    }),
+  analytics: (month) => apiRequest(`/api/bills/analytics${buildQuery({ month })}`),
+}

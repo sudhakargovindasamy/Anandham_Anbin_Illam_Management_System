@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { BrandClocheMark } from '../components/FoodIllustrations'
+import { AnbinIllamLogo } from '../components/FoodIllustrations'
 import { Icon } from '../components/Icons'
 import { useTheme } from '../context/ThemeContext'
 import { useAuth } from '../hooks/useAuth'
@@ -32,6 +32,46 @@ export function LoginPage() {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [successMsg, setSuccessMsg] = useState('')
+
+  const [introPhase, setIntroPhase] = useState(() => {
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return 'done'
+    }
+    return 'playing'
+  })
+
+  const skipIntro = useCallback(() => {
+    setIntroPhase('done')
+  }, [])
+
+  useEffect(() => {
+    if (introPhase !== 'playing') return undefined
+
+    const fadeTimer = window.setTimeout(() => {
+      setIntroPhase('fading')
+    }, 1550)
+
+    const doneTimer = window.setTimeout(() => {
+      setIntroPhase('done')
+    }, 2300)
+
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape' || event.key === 'Enter' || event.key === ' ') {
+        setIntroPhase('done')
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+
+    return () => {
+      window.clearTimeout(fadeTimer)
+      window.clearTimeout(doneTimer)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [introPhase])
 
   useEffect(() => {
     if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -148,11 +188,48 @@ export function LoginPage() {
 
   return (
     <div className="porcelain-stage" ref={stageRef}>
-      <section className="porcelain-slab" ref={slabRef} aria-label="Authentication">
+      <div
+        className={`anbin-corner-emblem ${introPhase === 'playing' ? 'is-centered' : ''}`}
+        aria-hidden="true"
+      >
+        <div className="anbin-corner-emblem-inner">
+          <AnbinIllamLogo size={40} />
+        </div>
+      </div>
+
+      {introPhase !== 'done' && (
+        <div
+          className={`anbin-splash ${introPhase === 'fading' ? 'is-fading' : ''}`}
+          onClick={skipIntro}
+          role="presentation"
+        >
+          <div className="anbin-splash-ring" aria-hidden="true" />
+          <div className="anbin-splash-text">
+            <div className="anbin-splash-title">ANBIN ILLAM</div>
+            <div className="anbin-splash-sub">Shared Kitchen · Warm Hostel Home</div>
+          </div>
+          <button
+            type="button"
+            className="anbin-splash-skip"
+            onClick={(event) => {
+              event.stopPropagation()
+              skipIntro()
+            }}
+          >
+            Skip
+          </button>
+        </div>
+      )}
+
+      <section
+        className={`porcelain-slab ${introPhase === 'playing' ? 'is-intro-hidden' : 'is-intro-revealed'}`}
+        ref={slabRef}
+        aria-label="Authentication"
+      >
         <div className="porcelain-slab-top">
           <div className="porcelain-wordmark">
             <span className="porcelain-pip" aria-hidden="true" />
-            <span>ANANDHAM</span>
+            <span>ANBIN ILLAM</span>
           </div>
 
           <div className="porcelain-top-controls">
@@ -191,8 +268,8 @@ export function LoginPage() {
           </div>
         </div>
 
-        <div className="porcelain-dial-wrap" aria-hidden="true">
-          <div className="porcelain-dial">
+        <div className="porcelain-dial-wrap">
+          <div className="porcelain-dial" aria-hidden="true">
             <div
               className="porcelain-detents"
               style={{ transform: `rotate(${litDetents * 11}deg)` }}
@@ -206,8 +283,15 @@ export function LoginPage() {
               ))}
             </div>
             <div className={`porcelain-dial-cap ${litDetents === 8 ? 'is-ready' : ''}`}>
-              <BrandClocheMark size={17} />
+              <AnbinIllamLogo size={20} />
             </div>
+          </div>
+          <div className={`porcelain-dial-caption ${litDetents === 8 ? 'is-ready' : ''}`}>
+            {litDetents === 8
+              ? isSignUp
+                ? 'Anbin Illam · Ready to request'
+                : 'Anbin Illam · Ready to sign in'
+              : 'Anbin Illam · Hostel Community Hub'}
           </div>
         </div>
 
@@ -221,6 +305,7 @@ export function LoginPage() {
         </p>
 
         <form onSubmit={handleSubmit} noValidate>
+          <div key={mode} className="porcelain-fields-panel">
           {isSignUp ? (
             <>
               <label className="porcelain-label" htmlFor="signup-fullname">
@@ -313,6 +398,7 @@ export function LoginPage() {
               </div>
             </>
           )}
+          </div>
 
           <p
             id="login-status-msg"
@@ -343,7 +429,7 @@ export function LoginPage() {
         <p className="porcelain-foot">
           {isSignUp
             ? 'Not registered yet? Your request goes directly to the hostel admin.'
-            : 'Hostel cooking, cleaning, and daily night meal tracker'}
+            : 'Anbin Illam · Hostel cooking, cleaning, and daily night meal tracker'}
         </p>
       </section>
     </div>

@@ -1,0 +1,1038 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Alert } from '../components/Alert'
+import { Badge } from '../components/Badge'
+import { Button } from '../components/Button'
+import { Card } from '../components/Card'
+import { EmptyState } from '../components/EmptyState'
+import { InputField, SelectField, TextareaField } from '../components/FormFields'
+import { Icon } from '../components/Icons'
+import { LoadingSpinner } from '../components/LoadingSpinner'
+import { Modal } from '../components/Modal'
+import { KpiStrip } from '../components/StatCard'
+import { DataTable } from '../components/Table'
+import { useAuth } from '../hooks/useAuth'
+import { billsApi } from '../services/api'
+import { formatApiError } from '../services/apiClient'
+import { formatTimestamp, todayIsoDate } from '../utils/date'
+import { BILL_CATEGORIES, prepareReceiptImage, scanReceiptWithOcr } from '../utils/ocr'
+
+const CATEGORY_COLORS = {
+  VEGETABLES: '#16a34a',
+  FLOUR_GRAINS: '#d97706',
+  MASALA_SPICES: '#dc2626',
+  GROCERIES: '#be1e1e',
+  DAIRY_BEVERAGES: '#0f766e',
+  GAS_UTILITIES: '#2563eb',
+  OTHER: '#7c3aed',
+}
+
+function formatInr(value) {
+  const num = Number(value || 0)
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 2,
+  }).format(Number.isFinite(num) ? num : 0)
+}
+
+function categoryLabel(value) {
+  return BILL_CATEGORIES.find((c) => c.value === value)?.label || value || 'Other'
+}
+
+function billStatusBadge(status) {
+  switch (status) {
+    case 'VERIFIED':
+      return <Badge tone="success">Verified</Badge>
+    case 'REJECTED':
+      return <Badge tone="danger">Rejected</Badge>
+    default:
+      return <Badge tone="warning">Pending Review</Badge>
+  }
+}
+
+function isoToDmy(isoValue) {
+  const match = String(isoValue || '').match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (!match) return ''
+  return `${match[3]}/${match[2]}/${match[1]}`
+}
+
+function dmyToIso(dmyValue) {
+  const match = String(dmyValue || '').trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/)
+  if (!match) return null
+  const day = Number.parseInt(match[1], 10)
+  const month = Number.parseInt(match[2], 10)
+  const year = Number.parseInt(match[3], 10)
+  const check = new Date(year, month - 1, day)
+  if (
+    check.getFullYear() !== year ||
+    check.getMonth() !== month - 1 ||
+    check.getDate() !== day
+  ) {
+    return null
+  }
+  return `${match[3]}-${match[2]}-${match[1]}`
+}
+
+function formatDmyDate(value) {
+  if (!value) return '—'
+  return isoToDmy(value) || String(value)
+}
+
+function escapeCsvCell(value) {
+  const str = String(value ?? '')
+  if (/[",\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`
+  }
+  return str
+}
+
+export function BillingPage() {
+  const { isAdmin } = useAuth()
+  const fileInputRef = useRef(null)
+
+  const today = todayIsoDate()
+  const [selectedMonth, setSelectedMonth] = useState(today.slice(0, 7))
+  const [categoryFilter, setCategoryFilter] = useState('')
+  const [statusFilter, setStatusFilter] = useState('')
+
+  const [myBills, setMyBills] = useState([])
+  const [adminBills, setAdminBills] = useState([])
+  const [analytics, setAnalytics] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [feedback, setFeedback] = useState('')
+
+  // Upload + OCR form state
+  const [billDate, setBillDate] = useState(() => isoToDmy(today))
+  const [vendorName, setVendorName] = useState('')
+  const [category, setCategory] = useState('GROCERIES')
+  const [totalAmount, setTotalAmount] = useState('')
+  const [itemsSummary, setItemsSummary] = useState('')
+  const [ocrRawText, setOcrRawText] = useState('')
+  const [receiptImage, setReceiptImage] = useState('')
+  const [ocrScanning, setOcrScanning] = useState(false)
+  const [ocrStatusText, setOcrStatusText] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [showRawOcr, setShowRawOcr] = useState(false)
+
+  // Inspect / Review modal state
+  const [inspectBill, setInspectBill] = useState(null)
+  const [adminNotes, setAdminNotes] = useState('')
+  const [reviewBusy, setReviewBusy] = useState(false)
+  const [reviewError, setReviewError] = useState('')
+
+  const loadData = useCallback(async () => {
+    setLoading(true)
+    setError('')
+    try {
+      const [myData, listData, analyticsData] = await Promise.all([
+        billsApi.my().catch(() => []),
+        isAdmin
+          ? billsApi.list({
+              month: selectedMonth || undefined,
+              category: categoryFilter || undefined,
+              status: statusFilter || undefined,
+            })
+          : Promise.resolve([]),
+        isAdmin ? billsApi.analytics(selectedMonth || undefined) : Promise.resolve(null),
+      ])
+      setMyBills(myData || [])
+      if (isAdmin) {
+        setAdminBills(listData || [])
+        setAnalytics(analyticsData)
+      }
+    } catch (err) {
+      setError(formatApiError(err, 'Failed to load billing records'))
+    } finally {
+      setLoading(false)
+    }
+  }, [isAdmin, selectedMonth, categoryFilter, statusFilter])
+
+  useEffect(() => {
+    loadData()
+  }, [loadData])
+
+  useEffect(() => {
+    if (!feedback) return undefined
+    const timer = setTimeout(() => setFeedback(''), 3500)
+    return () => clearTimeout(timer)
+  }, [feedback])
+
+  const handleReceiptSelected = async (event) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+
+    setError('')
+    setFeedback('')
+    setOcrScanning(true)
+    setOcrStatusText('Preparing receipt image...')
+
+    try {
+      const compressed = await prepareReceiptImage(file)
+      setReceiptImage(compressed)
+      setOcrStatusText('Scanning receipt with OCR...')
+
+      const extracted = await scanReceiptWithOcr(
+        compressed,
+        ({ progress }) => {
+          if (progress !== null) {
+            setOcrStatusText(`Scanning receipt with OCR... ${progress}%`)
+          }
+        },
+        today
+      )
+
+      if (extracted.vendorName) setVendorName(extracted.vendorName)
+      if (extracted.totalAmount) setTotalAmount(extracted.totalAmount)
+      if (extracted.billDate) setBillDate(isoToDmy(extracted.billDate) || isoToDmy(today))
+      if (extracted.category) setCategory(extracted.category)
+      if (extracted.itemsSummary) setItemsSummary(extracted.itemsSummary)
+      setOcrRawText(extracted.ocrRawText || '')
+      setFeedback('OCR scan complete. Review and edit the extracted fields before submitting.')
+    } catch (err) {
+      setError(formatApiError(err, 'Unable to scan receipt image'))
+    } finally {
+      setOcrScanning(false)
+      setOcrStatusText('')
+    }
+  }
+
+  const clearUploadForm = () => {
+    setBillDate(isoToDmy(today))
+    setVendorName('')
+    setCategory('GROCERIES')
+    setTotalAmount('')
+    setItemsSummary('')
+    setOcrRawText('')
+    setReceiptImage('')
+    setShowRawOcr(false)
+  }
+
+  const handleSubmitBill = async (event) => {
+    event.preventDefault()
+    setError('')
+    setFeedback('')
+
+    const isoBillDate = dmyToIso(billDate)
+    if (!isoBillDate) {
+      setError('Enter Bill Date in DD/MM/YYYY format (e.g., 13/12/2026).')
+      return
+    }
+
+    const parsedAmount = Number.parseFloat(totalAmount)
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      setError('Enter a valid total bill amount greater than 0.')
+      return
+    }
+
+    setSubmitting(true)
+    try {
+      await billsApi.create({
+        billDate: isoBillDate,
+        vendorName: vendorName.trim(),
+        category,
+        totalAmount: parsedAmount,
+        itemsSummary: itemsSummary.trim() || null,
+        ocrRawText: ocrRawText.trim() || null,
+        receiptImage: receiptImage || null,
+      })
+      clearUploadForm()
+      setFeedback('Bill submitted for admin verification.')
+      await loadData()
+    } catch (err) {
+      setError(formatApiError(err, 'Failed to submit bill'))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const openInspectModal = (bill) => {
+    setInspectBill(bill)
+    setAdminNotes(bill.adminNotes || '')
+    setReviewError('')
+  }
+
+  const handleReviewSubmit = async (nextStatus) => {
+    if (!inspectBill) return
+    setReviewBusy(true)
+    setReviewError('')
+    try {
+      await billsApi.review(inspectBill.id, {
+        status: nextStatus,
+        adminNotes: adminNotes.trim() || null,
+      })
+      setInspectBill(null)
+      setFeedback(`Bill from ${inspectBill.vendorName} marked as ${nextStatus.toLowerCase()}.`)
+      await loadData()
+    } catch (err) {
+      setReviewError(formatApiError(err, 'Unable to update bill review status'))
+    } finally {
+      setReviewBusy(false)
+    }
+  }
+
+  const handleExportCsv = () => {
+    const rows = isAdmin ? adminBills : myBills
+    if (!rows.length) return
+
+    const headers = [
+      'ID',
+      'Date',
+      'Vendor',
+      'Category',
+      'Amount (INR)',
+      'Status',
+      'Uploaded By',
+      'Items Summary',
+      'Admin Notes',
+    ]
+    const csvLines = [
+      headers.join(','),
+      ...rows.map((r) =>
+        [
+          r.id,
+          formatDmyDate(r.billDate),
+          escapeCsvCell(r.vendorName),
+          escapeCsvCell(categoryLabel(r.category)),
+          Number(r.totalAmount || 0).toFixed(2),
+          r.status,
+          escapeCsvCell(r.uploadedByName || ''),
+          escapeCsvCell(r.itemsSummary || ''),
+          escapeCsvCell(r.adminNotes || ''),
+        ].join(',')
+      ),
+    ]
+
+    const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `anbin-illam-bills-${selectedMonth || 'all'}.csv`
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+  }
+
+  const kpiItems = useMemo(() => {
+    if (!isAdmin) return []
+    const monthlySpend = analytics?.verifiedTotal ?? analytics?.monthTotal ?? 0
+    return [
+      {
+        label: "Today's Spend",
+        value: formatInr(analytics?.todayTotal ?? 0),
+        meta: formatDmyDate(today),
+        badge: <Badge tone="cooking">Today</Badge>,
+      },
+      {
+        label: 'Monthly Verified',
+        value: formatInr(monthlySpend),
+        meta: `Month ${selectedMonth}`,
+        badge: <Badge tone="info">Month</Badge>,
+      },
+      {
+        label: 'Pending Review',
+        value: analytics?.pendingCount ?? 0,
+        meta: 'Awaiting admin check',
+        badge: <Badge tone="warning">Queue</Badge>,
+      },
+      {
+        label: 'Verified Bills',
+        value: analytics?.verifiedCount ?? 0,
+        meta: `${analytics?.rejectedCount ?? 0} rejected`,
+        badge: <Badge tone="success">Verified</Badge>,
+      },
+    ]
+  }, [isAdmin, analytics, today, selectedMonth])
+
+  const categoryBreakdown = analytics?.categories || []
+  const dailyTotals = analytics?.dailyTotals || []
+  const maxDailySpend = useMemo(
+    () => Math.max(1, ...dailyTotals.map((d) => Number(d.totalAmount || 0))),
+    [dailyTotals]
+  )
+
+  const donutSegments = useMemo(() => {
+    const total = categoryBreakdown.reduce((acc, item) => acc + Number(item.totalAmount || 0), 0)
+    if (total <= 0) return []
+    let cumulative = 0
+    return categoryBreakdown
+      .filter((item) => Number(item.totalAmount || 0) > 0)
+      .map((item) => {
+        const pct = (Number(item.totalAmount) / total) * 100
+        const start = cumulative
+        cumulative += pct
+        return {
+          ...item,
+          pct,
+          start,
+          color: CATEGORY_COLORS[item.category] || '#be1e1e',
+        }
+      })
+  }, [categoryBreakdown])
+
+  const donutGradient = useMemo(() => {
+    if (donutSegments.length === 0) {
+      return 'conic-gradient(var(--color-bg-subtle) 0% 100%)'
+    }
+    const stops = donutSegments.map(
+      (seg) => `${seg.color} ${seg.start.toFixed(2)}% ${(seg.start + seg.pct).toFixed(2)}%`
+    )
+    return `conic-gradient(${stops.join(', ')})`
+  }, [donutSegments])
+
+  return (
+    <div className="stack-lg">
+      <div className="print-only print-report-header">
+        <h1>Anbin Illam — Monthly Expense &amp; Billing Report</h1>
+        <p>
+          Period: {selectedMonth} · Generated {formatDmyDate(today)}
+        </p>
+      </div>
+
+      <div className="page-header no-print">
+        <div>
+          <h1 className="page-title">Billing &amp; Expense Analytics</h1>
+          <p className="page-subtitle">
+            Scan grocery and kitchen receipts with OCR, verify bills, and track hostel expenses
+          </p>
+        </div>
+        {isAdmin && (
+          <div className="row-wrap">
+            <InputField
+              name="month"
+              type="month"
+              value={selectedMonth}
+              onChange={(e) => setSelectedMonth(e.target.value)}
+              aria-label="Select billing month"
+            />
+            <Button
+              variant="secondary"
+              onClick={handleExportCsv}
+              disabled={adminBills.length === 0}
+            >
+              <Icon name="download" size={16} />
+              <span>Export CSV</span>
+            </Button>
+            <Button variant="primary" onClick={() => window.print()}>
+              <Icon name="printer" size={16} />
+              <span>Print Report</span>
+            </Button>
+          </div>
+        )}
+      </div>
+
+      <Alert tone="error" onDismiss={() => setError('')}>
+        {error}
+      </Alert>
+      <Alert tone="success" onDismiss={() => setFeedback('')}>
+        {feedback}
+      </Alert>
+
+      {isAdmin && <KpiStrip items={kpiItems} />}
+
+      {isAdmin && (
+        <div className="grid-two-col">
+          <Card
+            title="Category Breakdown"
+            subtitle={`Verified spend distribution (${selectedMonth})`}
+            icon="receipt"
+          >
+            {categoryBreakdown.length === 0 ? (
+              <EmptyState
+                illustration="empty-plate"
+                title="No verified expenses yet"
+                description="Verified bills for this month will appear in the category chart."
+              />
+            ) : (
+              <div className="bill-category-layout">
+                <div className="bill-donut-wrap">
+                  <div className="bill-donut-ring" style={{ background: donutGradient }}>
+                    <div className="bill-donut-hole">
+                      <span className="bill-donut-label">Verified</span>
+                      <strong className="bill-donut-total">
+                        {formatInr(analytics?.verifiedTotal ?? analytics?.monthTotal ?? 0)}
+                      </strong>
+                    </div>
+                  </div>
+                </div>
+                <div className="stack-sm" style={{ flex: 1, minWidth: 0 }}>
+                  {categoryBreakdown.map((item) => {
+                    const color = CATEGORY_COLORS[item.category] || '#be1e1e'
+                    const pct = Number(item.percentage || 0)
+                    return (
+                      <div key={item.category} className="bill-cat-row">
+                        <div className="row-wrap" style={{ justifyContent: 'space-between', gap: '0.5rem' }}>
+                          <span className="row-wrap" style={{ gap: '0.4rem', fontSize: 'var(--text-xs)', fontWeight: 700 }}>
+                            <span className="bill-cat-dot" style={{ backgroundColor: color }} />
+                            <span>{item.label || categoryLabel(item.category)}</span>
+                          </span>
+                          <span className="tabular-nums" style={{ fontSize: 'var(--text-xs)', fontWeight: 700 }}>
+                            {formatInr(item.totalAmount)} ({pct.toFixed(0)}%)
+                          </span>
+                        </div>
+                        <div className="bill-bar-track">
+                          <div
+                            className="bill-bar-fill"
+                            style={{
+                              width: `${Math.min(100, Math.max(pct, Number(item.totalAmount) > 0 ? 4 : 0))}%`,
+                              backgroundColor: color,
+                            }}
+                          />
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+          </Card>
+
+          <Card
+            title="Daily Spending Trend"
+            subtitle={`Daily verified spend across ${selectedMonth}`}
+            icon="calendar"
+          >
+            {dailyTotals.length === 0 ? (
+              <EmptyState
+                illustration="empty-plate"
+                title="No daily spending data"
+                description="Daily spending bars appear once bills are verified for this month."
+              />
+            ) : (
+              <div className="bill-daily-chart" role="img" aria-label="Daily spending bar chart">
+                {dailyTotals.map((day) => {
+                  const amount = Number(day.totalAmount || 0)
+                  const heightPct = Math.max(6, Math.round((amount / maxDailySpend) * 100))
+                  const dayNum = String(day.date || '').slice(-2)
+                  return (
+                    <div
+                      key={day.date}
+                      className="bill-daily-col"
+                      title={`${formatDmyDate(day.date)}: ${formatInr(amount)} (${day.count} bill${day.count === 1 ? '' : 's'})`}
+                    >
+                      <span className="bill-daily-value tabular-nums">
+                        {amount >= 1000 ? `${(amount / 1000).toFixed(1)}k` : Math.round(amount)}
+                      </span>
+                      <div className="bill-daily-track">
+                        <div className="bill-daily-bar" style={{ height: `${heightPct}%` }} />
+                      </div>
+                      <span className="bill-daily-label">{dayNum}</span>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </Card>
+        </div>
+      )}
+
+      <Card
+        title="Scan & Upload Receipt"
+        subtitle="Capture or upload a Tamil/English receipt photo to auto-fill bill details via in-browser OCR"
+        icon="receipt"
+        className="no-print"
+      >
+        <form className="stack-md" onSubmit={handleSubmitBill}>
+          <div className="bill-upload-strip">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleReceiptSelected}
+              style={{ display: 'none' }}
+              aria-label="Upload or capture receipt image"
+            />
+            <div className="row-wrap" style={{ gap: '0.65rem' }}>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={ocrScanning || submitting}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <Icon name="receipt" size={16} />
+                <span>{receiptImage ? 'Rescan / Change Receipt' : 'Scan Receipt Photo'}</span>
+              </Button>
+              {receiptImage && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={ocrScanning || submitting}
+                  onClick={clearUploadForm}
+                >
+                  Clear
+                </Button>
+              )}
+            </div>
+            {ocrScanning && (
+              <div className="row-wrap" style={{ gap: '0.5rem', fontSize: 'var(--text-xs)', color: 'var(--color-primary-text)', fontWeight: 700 }}>
+                <span className="spinner" aria-hidden="true" />
+                <span>{ocrStatusText || 'Scanning receipt with OCR...'}</span>
+              </div>
+            )}
+          </div>
+
+          {receiptImage && (
+            <div className="bill-preview-row">
+              <img src={receiptImage} alt="Uploaded receipt preview" className="bill-preview-thumb" />
+              <div className="stack-sm" style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 700, fontSize: 'var(--text-sm)' }}>
+                  Receipt attached &amp; compressed
+                </div>
+                <div className="field-hint">
+                  Verify the OCR-extracted vendor, date, category, and total below before submitting.
+                </div>
+                {ocrRawText && (
+                  <div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setShowRawOcr((prev) => !prev)}
+                    >
+                      {showRawOcr ? 'Hide OCR Text' : 'View Extracted OCR Text'}
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {showRawOcr && ocrRawText && (
+            <pre className="bill-ocr-raw">{ocrRawText}</pre>
+          )}
+
+          <div className="grid-two-col">
+            <InputField
+              label="Vendor / Store Name *"
+              name="vendorName"
+              value={vendorName}
+              onChange={(e) => setVendorName(e.target.value)}
+              placeholder="e.g., Sri Murugan Supermarket"
+              maxLength={160}
+              required
+            />
+            <div className="grid-two-col" style={{ gap: 'var(--space-3)' }}>
+              <InputField
+                label="Bill Date (DD/MM/YYYY) *"
+                name="billDate"
+                type="text"
+                inputMode="numeric"
+                placeholder="DD/MM/YYYY"
+                maxLength={10}
+                value={billDate}
+                onChange={(e) => setBillDate(e.target.value)}
+                required
+              />
+              <InputField
+                label="Total Amount (₹) *"
+                name="totalAmount"
+                type="number"
+                step="0.01"
+                min="0.01"
+                value={totalAmount}
+                onChange={(e) => setTotalAmount(e.target.value)}
+                placeholder="0.00"
+                required
+              />
+            </div>
+          </div>
+
+          <div className="grid-two-col">
+            <SelectField
+              label="Category *"
+              name="category"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              required
+            >
+              {BILL_CATEGORIES.map((cat) => (
+                <option key={cat.value} value={cat.value}>
+                  {cat.label}
+                </option>
+              ))}
+            </SelectField>
+            <TextareaField
+              label="Items Summary (Optional)"
+              name="itemsSummary"
+              value={itemsSummary}
+              onChange={(e) => setItemsSummary(e.target.value)}
+              placeholder="Key items purchased (e.g., Tomatoes 5kg, Onions 10kg, Atta 10kg)..."
+              rows={2}
+            />
+          </div>
+
+          <div className="row-wrap" style={{ justifyContent: 'flex-end' }}>
+            <Button type="submit" disabled={submitting || ocrScanning}>
+              {submitting ? 'Submitting...' : 'Submit Bill for Review'}
+            </Button>
+          </div>
+        </form>
+      </Card>
+
+      {isAdmin && (
+        <Card
+          title={`Bill Verification Queue (${adminBills.length})`}
+          subtitle={`Month ${selectedMonth}`}
+          icon="receipt"
+          actions={
+            <div className="row-wrap no-print">
+              <SelectField
+                label="Category"
+                name="categoryFilter"
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value)}
+              >
+                <option value="">All Categories</option>
+                {BILL_CATEGORIES.map((cat) => (
+                  <option key={cat.value} value={cat.value}>
+                    {cat.label}
+                  </option>
+                ))}
+              </SelectField>
+              <SelectField
+                label="Status"
+                name="statusFilter"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+              >
+                <option value="">All Statuses</option>
+                <option value="PENDING_REVIEW">Pending Review</option>
+                <option value="VERIFIED">Verified</option>
+                <option value="REJECTED">Rejected</option>
+              </SelectField>
+            </div>
+          }
+          noPadding
+        >
+          {loading ? (
+            <div style={{ padding: '0 1.25rem' }}>
+              <LoadingSpinner label="Loading bills..." />
+            </div>
+          ) : (
+            <>
+              <div className="mobile-only no-print" style={{ padding: '0.85rem' }}>
+                {adminBills.length === 0 ? (
+                  <EmptyState
+                    illustration="empty-plate"
+                    title="No bills match the current filter"
+                  />
+                ) : (
+                  <div className="mobile-feed-list">
+                    {adminBills.map((b) => (
+                      <div key={b.id} className="mobile-feed-card">
+                        <div className="mobile-feed-head">
+                          <div>
+                            <div style={{ fontWeight: 700, fontSize: 'var(--text-base)' }}>
+                              {b.vendorName}
+                            </div>
+                            <div className="mobile-feed-meta">
+                              {formatDmyDate(b.billDate)} · {b.uploadedByName || 'Member'}
+                            </div>
+                          </div>
+                          {billStatusBadge(b.status)}
+                        </div>
+                        <div className="row-wrap" style={{ justifyContent: 'space-between', marginTop: '0.6rem' }}>
+                          <Badge tone="neutral">{categoryLabel(b.category)}</Badge>
+                          <strong className="tabular-nums" style={{ fontSize: 'var(--text-base)' }}>
+                            {formatInr(b.totalAmount)}
+                          </strong>
+                        </div>
+                        {b.itemsSummary && (
+                          <div className="mobile-feed-meta" style={{ marginTop: '0.45rem' }}>
+                            {b.itemsSummary}
+                          </div>
+                        )}
+                        <div className="mobile-feed-actions">
+                          <Button variant="secondary" size="sm" onClick={() => openInspectModal(b)}>
+                            {b.status === 'PENDING_REVIEW' ? 'Inspect & Review' : 'View Details'}
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="desktop-only">
+                <DataTable
+                  rowKey={(b) => b.id}
+                  rows={adminBills}
+                  emptyIllustration="empty-plate"
+                  emptyTitle="No bills match the current filter"
+                  columns={[
+                    {
+                      key: 'billDate',
+                      header: 'Date',
+                      render: (b) => formatDmyDate(b.billDate),
+                    },
+                    {
+                      key: 'vendorName',
+                      header: 'Vendor',
+                      render: (b) => (
+                        <div>
+                          <div style={{ fontWeight: 600 }}>{b.vendorName}</div>
+                          {b.itemsSummary && (
+                            <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)' }}>
+                              {b.itemsSummary.slice(0, 70)}
+                              {b.itemsSummary.length > 70 ? '...' : ''}
+                            </div>
+                          )}
+                        </div>
+                      ),
+                    },
+                    {
+                      key: 'category',
+                      header: 'Category',
+                      render: (b) => <Badge tone="neutral">{categoryLabel(b.category)}</Badge>,
+                    },
+                    {
+                      key: 'uploadedByName',
+                      header: 'Uploaded By',
+                      render: (b) => b.uploadedByName || '—',
+                    },
+                    {
+                      key: 'totalAmount',
+                      header: 'Amount',
+                      align: 'right',
+                      render: (b) => (
+                        <strong className="tabular-nums">{formatInr(b.totalAmount)}</strong>
+                      ),
+                    },
+                    {
+                      key: 'status',
+                      header: 'Status',
+                      render: (b) => billStatusBadge(b.status),
+                    },
+                    {
+                      key: 'actions',
+                      header: 'Actions',
+                      render: (b) => (
+                        <Button
+                          variant={b.status === 'PENDING_REVIEW' ? 'primary' : 'secondary'}
+                          size="sm"
+                          onClick={() => openInspectModal(b)}
+                        >
+                          {b.status === 'PENDING_REVIEW' ? 'Review' : 'View'}
+                        </Button>
+                      ),
+                    },
+                  ]}
+                />
+              </div>
+            </>
+          )}
+        </Card>
+      )}
+
+      <Card
+        title={`My Uploaded Bills (${myBills.length})`}
+        subtitle="Track verification status and admin notes for your submitted receipts"
+        icon="receipt"
+        className="no-print"
+        noPadding
+      >
+        {loading ? (
+          <div style={{ padding: '0 1.25rem' }}>
+            <LoadingSpinner label="Loading your bills..." />
+          </div>
+        ) : (
+          <>
+            <div className="mobile-only" style={{ padding: '0.85rem' }}>
+              {myBills.length === 0 ? (
+                <EmptyState
+                  illustration="empty-plate"
+                  title="No bills uploaded yet"
+                  description="Use Scan & Upload Receipt above to submit your first grocery or utility bill."
+                />
+              ) : (
+                <div className="mobile-feed-list">
+                  {myBills.map((b) => (
+                    <div key={b.id} className="mobile-feed-card">
+                      <div className="mobile-feed-head">
+                        <div>
+                          <div style={{ fontWeight: 700, fontSize: 'var(--text-base)' }}>
+                            {b.vendorName}
+                          </div>
+                          <div className="mobile-feed-meta">{formatDmyDate(b.billDate)}</div>
+                        </div>
+                        {billStatusBadge(b.status)}
+                      </div>
+                      <div className="row-wrap" style={{ justifyContent: 'space-between', marginTop: '0.6rem' }}>
+                        <Badge tone="neutral">{categoryLabel(b.category)}</Badge>
+                        <strong className="tabular-nums">{formatInr(b.totalAmount)}</strong>
+                      </div>
+                      {b.adminNotes && (
+                        <div className="mobile-feed-meta" style={{ marginTop: '0.45rem' }}>
+                          Admin note: {b.adminNotes}
+                        </div>
+                      )}
+                      <div className="mobile-feed-actions">
+                        <Button variant="secondary" size="sm" onClick={() => openInspectModal(b)}>
+                          View Receipt
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="desktop-only">
+              <DataTable
+                rowKey={(b) => b.id}
+                rows={myBills}
+                emptyIllustration="empty-plate"
+                emptyTitle="No bills uploaded yet"
+                emptyDescription="Use Scan & Upload Receipt above to submit your first grocery or utility bill."
+                columns={[
+                  {
+                    key: 'billDate',
+                    header: 'Date',
+                    render: (b) => formatDmyDate(b.billDate),
+                  },
+                  {
+                    key: 'vendorName',
+                    header: 'Vendor',
+                    render: (b) => <span style={{ fontWeight: 600 }}>{b.vendorName}</span>,
+                  },
+                  {
+                    key: 'category',
+                    header: 'Category',
+                    render: (b) => <Badge tone="neutral">{categoryLabel(b.category)}</Badge>,
+                  },
+                  {
+                    key: 'totalAmount',
+                    header: 'Amount',
+                    align: 'right',
+                    render: (b) => (
+                      <strong className="tabular-nums">{formatInr(b.totalAmount)}</strong>
+                    ),
+                  },
+                  {
+                    key: 'status',
+                    header: 'Status',
+                    render: (b) => billStatusBadge(b.status),
+                  },
+                  {
+                    key: 'adminNotes',
+                    header: 'Admin Notes',
+                    render: (b) => b.adminNotes || '—',
+                  },
+                  {
+                    key: 'actions',
+                    header: 'Receipt',
+                    render: (b) => (
+                      <Button variant="secondary" size="sm" onClick={() => openInspectModal(b)}>
+                        View
+                      </Button>
+                    ),
+                  },
+                ]}
+              />
+            </div>
+          </>
+        )}
+      </Card>
+
+      <Modal
+        open={Boolean(inspectBill)}
+        title={inspectBill ? `${inspectBill.vendorName} · ${formatInr(inspectBill.totalAmount)}` : 'Bill Details'}
+        onClose={() => setInspectBill(null)}
+        panelClassName="modal-panel-wide"
+        footer={
+          isAdmin && inspectBill ? (
+            <>
+              <Button variant="secondary" onClick={() => setInspectBill(null)} disabled={reviewBusy}>
+                Close
+              </Button>
+              <Button
+                variant="danger"
+                onClick={() => handleReviewSubmit('REJECTED')}
+                disabled={reviewBusy}
+              >
+                Reject
+              </Button>
+              <Button
+                variant="primary"
+                onClick={() => handleReviewSubmit('VERIFIED')}
+                disabled={reviewBusy}
+              >
+                {reviewBusy ? 'Saving...' : 'Verify Bill'}
+              </Button>
+            </>
+          ) : (
+            <Button onClick={() => setInspectBill(null)}>Close</Button>
+          )
+        }
+      >
+        {inspectBill && (
+          <div className="stack-md">
+            <Alert tone="error">{reviewError}</Alert>
+            <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
+              <div className="row-wrap" style={{ gap: '0.5rem' }}>
+                <Badge tone="neutral">{categoryLabel(inspectBill.category)}</Badge>
+                {billStatusBadge(inspectBill.status)}
+              </div>
+              <span className="field-hint">
+                Bill Date: {formatDmyDate(inspectBill.billDate)}
+                {inspectBill.createdAt ? ` · Uploaded ${formatTimestamp(inspectBill.createdAt)}` : ''}
+              </span>
+            </div>
+
+            {inspectBill.itemsSummary && (
+              <div className="manual-day-card">
+                <div style={{ fontWeight: 700, fontSize: 'var(--text-xs)' }}>Items Summary</div>
+                <div style={{ fontSize: 'var(--text-sm)', whiteSpace: 'pre-wrap' }}>
+                  {inspectBill.itemsSummary}
+                </div>
+              </div>
+            )}
+
+            {inspectBill.receiptImage ? (
+              <div className="bill-modal-image-wrap">
+                <img
+                  src={inspectBill.receiptImage}
+                  alt={`Receipt from ${inspectBill.vendorName}`}
+                  className="bill-modal-image"
+                />
+              </div>
+            ) : (
+              <div className="manual-day-card">
+                <span className="field-hint">No receipt photo attached to this bill.</span>
+              </div>
+            )}
+
+            {inspectBill.ocrRawText && (
+              <div className="stack-sm">
+                <div style={{ fontWeight: 700, fontSize: 'var(--text-xs)' }}>Extracted OCR Text</div>
+                <pre className="bill-ocr-raw">{inspectBill.ocrRawText}</pre>
+              </div>
+            )}
+
+            {isAdmin ? (
+              <TextareaField
+                label="Admin Review Notes (Optional)"
+                name="adminNotes"
+                value={adminNotes}
+                onChange={(e) => setAdminNotes(e.target.value)}
+                placeholder="Add verification note or reason for rejection..."
+                maxLength={500}
+                rows={2}
+              />
+            ) : (
+              inspectBill.adminNotes && (
+                <div className="manual-day-card">
+                  <div style={{ fontWeight: 700, fontSize: 'var(--text-xs)' }}>Admin Note</div>
+                  <div style={{ fontSize: 'var(--text-sm)' }}>{inspectBill.adminNotes}</div>
+                </div>
+              )
+            )}
+          </div>
+        )}
+      </Modal>
+    </div>
+  )
+}

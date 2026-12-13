@@ -26,4 +26,13 @@ public class ReminderScheduler {
             log.info("Dispatched {} upcoming duty reminders for {}", count, tomorrow);
         }
     }
+
+    @Scheduled(cron = "${app.scheduler.same-day-cron:0 0 8 * * *}")
+    public void sendSameDayReminders() {
+        LocalDate today = LocalDate.now();
+        int count = notificationService.dispatchSameDayReminders(today);
+        if (count > 0) {
+            log.info("Dispatched {} same-day duty reminders for {}", count, today);
+        }
+    }
 }

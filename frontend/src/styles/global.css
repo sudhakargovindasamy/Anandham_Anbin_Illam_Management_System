@@ -9,6 +9,7 @@ body {
   margin: 0;
   padding: 0;
   min-height: 100%;
+  overflow-x: clip;
   font-family: var(--font-sans);
   font-size: 16px;
   line-height: var(--leading-normal);
@@ -65,6 +66,7 @@ select,
 textarea {
   font-family: inherit;
   font-size: inherit;
+  color: inherit;
 }
 
 button {
@@ -119,6 +121,7 @@ button {
   line-height: var(--leading-tight);
   letter-spacing: -0.025em;
   color: var(--color-text-primary);
+  overflow-wrap: break-word;
 }
 
 .page-subtitle {
@@ -126,11 +129,12 @@ button {
   font-size: var(--text-sm);
   color: var(--color-text-muted);
   max-width: 62ch;
+  overflow-wrap: break-word;
 }
 
 .grid-stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
   gap: var(--space-4);
   margin-bottom: var(--space-6);
 }
@@ -181,8 +185,7 @@ button {
   .kpi-cell,
   .btn,
   .start-option-card,
-  .phone-bottom-link,
-  .mobile-story-ring {
+  .phone-bottom-link {
     transition-property: background-color, border-color, color, opacity, box-shadow;
   }
 
@@ -191,8 +194,7 @@ button {
   .btn:hover:not(:disabled),
   .btn:active:not(:disabled),
   .start-option-card:hover:not(:disabled),
-  .phone-bottom-link:active,
-  .mobile-story-item:active .mobile-story-ring {
+  .phone-bottom-link:active {
     transform: none;
   }
 

@@ -1,6 +1,7 @@
 package com.anandham.foodmonitor.service;
 
 import com.anandham.foodmonitor.dto.AssignmentHistoryDto;
+import com.anandham.foodmonitor.dto.BillRecordDto;
 import com.anandham.foodmonitor.dto.CleaningAssignmentDto;
 import com.anandham.foodmonitor.dto.CookingAssignmentDto;
 import com.anandham.foodmonitor.dto.FoodRecordDto;
@@ -9,6 +10,7 @@ import com.anandham.foodmonitor.dto.MemberSummaryDto;
 import com.anandham.foodmonitor.dto.NotificationDto;
 import com.anandham.foodmonitor.dto.UserProfileDto;
 import com.anandham.foodmonitor.entity.AssignmentHistory;
+import com.anandham.foodmonitor.entity.BillRecord;
 import com.anandham.foodmonitor.entity.CleaningAssignment;
 import com.anandham.foodmonitor.entity.CookingAssignment;
 import com.anandham.foodmonitor.entity.FoodItem;
@@ -156,5 +158,29 @@ public class DtoMapper {
                 history.getPerformedByUser() != null ? history.getPerformedByUser().getUsername() : null,
                 history.getDetails(),
                 history.getCreatedAt());
+    }
+
+    public BillRecordDto toBillRecordDto(BillRecord bill) {
+        String uploaderName = bill.getUploadedByMember() != null
+                ? bill.getUploadedByMember().getFullName()
+                : bill.getUploadedByUser().getUsername();
+        return new BillRecordDto(
+                bill.getId(),
+                bill.getBillDate(),
+                bill.getVendorName(),
+                bill.getCategory(),
+                bill.getCategory().getLabel(),
+                bill.getTotalAmount(),
+                bill.getItemsSummary(),
+                bill.getOcrRawText(),
+                bill.getReceiptImage(),
+                bill.getStatus(),
+                bill.getAdminNotes(),
+                bill.getUploadedByUser().getUsername(),
+                uploaderName,
+                bill.getReviewedByUser() != null ? bill.getReviewedByUser().getUsername() : null,
+                bill.getReviewedAt(),
+                bill.getCreatedAt(),
+                bill.getUpdatedAt());
     }
 }

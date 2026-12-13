@@ -176,6 +176,31 @@ export function Icon({ name, size = 18 }) {
           <path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a7.5 7.5 0 1 0 11 11z" />
         </svg>
       )
+    case 'receipt':
+      return (
+        <svg {...props}>
+          <path d="M5 3.5h14v17l-2.3-1.6-2.3 1.6-2.4-1.6-2.4 1.6-2.3-1.6L5 20.5v-17z" />
+          <line x1="8.5" y1="8.5" x2="15.5" y2="8.5" />
+          <line x1="8.5" y1="12" x2="15.5" y2="12" />
+          <line x1="8.5" y1="15.5" x2="12.5" y2="15.5" />
+        </svg>
+      )
+    case 'printer':
+      return (
+        <svg {...props}>
+          <polyline points="6 9 6 3 18 3 18 9" />
+          <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+          <rect x="6" y="14" width="12" height="7" rx="1" />
+        </svg>
+      )
+    case 'download':
+      return (
+        <svg {...props}>
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <polyline points="7 10 12 15 17 10" />
+          <line x1="12" y1="15" x2="12" y2="3" />
+        </svg>
+      )
     default:
       return null
   }

@@ -1,7 +1,16 @@
 import { useEffect } from 'react'
 import { Icon } from './Icons'
 
-export function Modal({ open, title, onClose, children, footer, panelClassName = '' }) {
+export function Modal({
+  open,
+  title,
+  onClose,
+  children,
+  footer,
+  panelClassName = '',
+  centered = false,
+  compact = false,
+}) {
   useEffect(() => {
     if (!open) return undefined
     const onKeyDown = (event) => {
@@ -16,8 +25,15 @@ export function Modal({ open, title, onClose, children, footer, panelClassName =
   if (!open) return null
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={title}>
-      <div className={`modal-panel ${panelClassName}`.trim()}>
+    <div
+      className={`modal-backdrop ${centered ? 'modal-backdrop-centered' : ''}`.trim()}
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+    >
+      <div
+        className={`modal-panel ${compact ? 'modal-panel-compact' : ''} ${panelClassName}`.trim()}
+      >
         <div className="modal-header">
           <h3 className="modal-title">{title}</h3>
           <button

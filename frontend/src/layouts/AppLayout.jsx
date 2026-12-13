@@ -3,14 +3,15 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import { MemberAvatar } from '../components/Avatar'
 import { Badge } from '../components/Badge'
-import { Button } from '../components/Button'
-import { BrandClocheMark } from '../components/FoodIllustrations'
+import { AnbinIllamLogo } from '../components/FoodIllustrations'
 import { Icon } from '../components/Icons'
+import { NotificationDrawer } from '../components/NotificationDrawer'
 import { ThemeToggle } from '../components/ThemeToggle'
 
 export function AppLayout() {
   const { user, isAdmin, unreadCount, logout } = useAuth()
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [notifDrawerOpen, setNotifDrawerOpen] = useState(false)
   const navigate = useNavigate()
 
   const closeSidebar = () => setSidebarOpen(false)
@@ -24,10 +25,11 @@ export function AppLayout() {
     {
       label: 'Operations',
       items: [
-        { to: '/', label: 'Dashboard', icon: 'dashboard', end: true },
+        { to: '/', label: 'Dashboard', icon: 'home', end: true },
         { to: '/cooking', label: 'Cooking Schedule', icon: 'cooking' },
         { to: '/cleaning', label: 'Cleaning Schedule', icon: 'cleaning' },
         { to: '/food', label: 'Daily Food', icon: 'food' },
+        { to: '/billing', label: 'Billing', icon: 'receipt' },
       ],
     },
     ...(isAdmin
@@ -41,15 +43,8 @@ export function AppLayout() {
     {
       label: 'Activity & Account',
       items: [
-        {
-          to: '/notifications',
-          label: 'Notifications',
-          icon: 'bell',
-          badge: unreadCount > 0 ? unreadCount : null,
-        },
         { to: '/history', label: 'History', icon: 'history' },
         { to: '/profile', label: 'Profile', icon: 'user' },
-        { to: '/account/password', label: 'Change Password', icon: 'lock' },
       ],
     },
   ]
@@ -58,8 +53,8 @@ export function AppLayout() {
     { to: '/', label: 'Home', icon: 'home', end: true },
     { to: '/cooking', label: 'Cooking', icon: 'cooking' },
     { to: '/cleaning', label: 'Cleaning', icon: 'cleaning' },
-    { to: '/history', label: 'History', icon: 'history' },
-    { to: '/profile', label: 'Profile', icon: 'user' },
+    { to: '/food', label: 'Food', icon: 'food' },
+    { to: '/profile', label: 'Profile', isProfile: true },
   ]
 
   return (
@@ -81,11 +76,11 @@ export function AppLayout() {
       >
         <div className="sidebar-brand">
           <div className="brand-mark" aria-hidden="true">
-            <BrandClocheMark size={20} />
+            <AnbinIllamLogo size={28} />
           </div>
           <div>
-            <div className="brand-name">Anandham Night Food Monitor</div>
-            <div className="brand-sub">Hostel Food &amp; Duty Coordination</div>
+            <div className="brand-name">Anbin Illam</div>
+            <div className="brand-sub">Hostel Community Hub</div>
             <span className="brand-role-pill">
               {isAdmin ? 'Admin Console' : 'Member Portal'}
             </span>
@@ -105,7 +100,7 @@ export function AppLayout() {
                   className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
                 >
                   <span className="nav-link-main">
-                    <Icon name={item.icon} size={17} />
+                    <Icon name={item.icon} size={19} />
                     <span>{item.label}</span>
                   </span>
                   {item.badge !== null && item.badge !== undefined && (
@@ -122,12 +117,6 @@ export function AppLayout() {
             to="/profile"
             onClick={closeSidebar}
             className="user-summary"
-            style={{
-              padding: '0.4rem 0.5rem',
-              margin: '-0.4rem -0.5rem 0.65rem',
-              borderRadius: 'var(--radius-md)',
-              transition: 'background-color var(--transition-fast)',
-            }}
             title="Open profile and upload photo"
           >
             <MemberAvatar
@@ -143,22 +132,37 @@ export function AppLayout() {
               </div>
             </div>
           </NavLink>
-          <div className="stack-sm" style={{ gap: '0.5rem' }}>
-            <ThemeToggle style={{ width: '100%' }} />
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={handleLogout}
-              style={{ width: '100%' }}
-            >
-              <Icon name="logout" size={15} />
-              Sign Out
-            </Button>
-          </div>
+          <button
+            type="button"
+            className="sidebar-logout-btn"
+            onClick={handleLogout}
+            title="Sign Out"
+            aria-label="Sign Out"
+          >
+            <Icon name="logout" size={17} />
+          </button>
         </div>
       </aside>
 
       <div className="main-area">
+        <header className="desktop-topbar" aria-label="Desktop top bar">
+          <ThemeToggle compact className="desktop-topbar-pill" />
+          <button
+            type="button"
+            className={`desktop-bell-btn ${notifDrawerOpen ? 'active' : ''}`}
+            onClick={() => setNotifDrawerOpen(true)}
+            aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : 'Notifications'}
+            aria-expanded={notifDrawerOpen}
+            title="Notifications"
+          >
+            <Icon name="bell" size={18} />
+            <span>Notifications</span>
+            {unreadCount > 0 && (
+              <span className="desktop-bell-count">{unreadCount > 99 ? '99+' : unreadCount}</span>
+            )}
+          </button>
+        </header>
+
         <header className="mobile-topbar">
           <div className="row-wrap" style={{ gap: '0.6rem' }}>
             <button
@@ -171,12 +175,35 @@ export function AppLayout() {
             >
               <Icon name={sidebarOpen ? 'close' : 'menu'} size={20} />
             </button>
-            <span style={{ fontWeight: 700, fontSize: 'var(--text-sm)' }}>
-              Anandham Night Food Monitor
+            <span
+              className="row-wrap"
+              style={{
+                gap: '0.45rem',
+                fontWeight: 800,
+                fontSize: '1.05rem',
+                letterSpacing: '-0.025em',
+                color: 'var(--color-text-primary)',
+              }}
+            >
+              <AnbinIllamLogo size={22} />
+              <span>Anbin Illam</span>
             </span>
           </div>
           <div className="row-wrap" style={{ gap: '0.45rem' }}>
-            <ThemeToggle compact />
+            <ThemeToggle compact className="topbar-icon-btn" />
+            <button
+              type="button"
+              className={`topbar-icon-btn ${notifDrawerOpen ? 'active' : ''}`}
+              onClick={() => setNotifDrawerOpen(true)}
+              aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : 'Notifications'}
+              aria-expanded={notifDrawerOpen}
+              title="Notifications"
+            >
+              <Icon name="bell" size={19} />
+              {unreadCount > 0 && (
+                <span className="topbar-bell-count">{unreadCount > 9 ? '9+' : unreadCount}</span>
+              )}
+            </button>
             <Badge tone={isAdmin ? 'info' : 'neutral'}>{user?.role}</Badge>
           </div>
         </header>
@@ -184,24 +211,29 @@ export function AppLayout() {
         <header className="phone-topbar" aria-label="Mobile top bar">
           <NavLink to="/" className="phone-topbar-brand">
             <span className="phone-brand-mark" aria-hidden="true">
-              <BrandClocheMark size={16} />
+              <AnbinIllamLogo size={22} />
             </span>
             <span className="phone-brand-text">
-              <span className="phone-brand-title">Anandham</span>
-              <span className="phone-brand-sub">
-                {isAdmin ? 'Admin Console' : 'Night Food Monitor'}
-              </span>
+              <span className="phone-brand-title">Anbin Illam</span>
             </span>
           </NavLink>
           <div className="phone-topbar-actions">
             <ThemeToggle compact className="phone-icon-btn" />
             <NavLink
-              to="/food"
+              to="/billing"
               className={({ isActive }) => `phone-icon-btn ${isActive ? 'active' : ''}`}
-              aria-label="Daily Night Food"
-              title="Daily Night Food"
+              aria-label="Billing & Receipts"
+              title="Billing & Receipts"
             >
-              <Icon name="food" size={19} />
+              <Icon name="receipt" size={20} />
+            </NavLink>
+            <NavLink
+              to="/history"
+              className={({ isActive }) => `phone-icon-btn ${isActive ? 'active' : ''}`}
+              aria-label="Assignment History"
+              title="Assignment History"
+            >
+              <Icon name="history" size={20} />
             </NavLink>
             {isAdmin && (
               <NavLink
@@ -210,25 +242,27 @@ export function AppLayout() {
                 aria-label="Members Directory"
                 title="Members Directory"
               >
-                <Icon name="members" size={19} />
+                <Icon name="members" size={20} />
               </NavLink>
             )}
-            <NavLink
-              to="/notifications"
-              className={({ isActive }) => `phone-icon-btn ${isActive ? 'active' : ''}`}
+            <button
+              type="button"
+              className={`phone-icon-btn ${notifDrawerOpen ? 'active' : ''}`}
+              onClick={() => setNotifDrawerOpen(true)}
               aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : 'Notifications'}
+              aria-expanded={notifDrawerOpen}
               title="Notifications"
             >
-              <Icon name="bell" size={19} />
+              <Icon name="bell" size={20} />
               {unreadCount > 0 && (
                 <span className="phone-bell-count">{unreadCount > 9 ? '9+' : unreadCount}</span>
               )}
-            </NavLink>
+            </button>
           </div>
         </header>
 
         <main id="main-content" className="main-content" tabIndex={-1}>
-          <Outlet />
+          <Outlet context={{ openNotifications: () => setNotifDrawerOpen(true) }} />
         </main>
 
         <nav className="phone-bottom-nav" aria-label="Mobile primary navigation">
@@ -238,15 +272,32 @@ export function AppLayout() {
               to={tab.to}
               end={tab.end}
               className={({ isActive }) => `phone-bottom-link ${isActive ? 'active' : ''}`}
+              aria-label={tab.label}
             >
-              <span className="phone-bottom-icon">
-                <Icon name={tab.icon} size={20} />
-              </span>
+              {tab.isProfile ? (
+                <span className="phone-bottom-avatar-ring">
+                  <MemberAvatar
+                    name={user?.fullName || user?.username}
+                    src={user?.profilePhoto}
+                    tone={isAdmin ? 'cooking' : 'neutral'}
+                    size={24}
+                  />
+                </span>
+              ) : (
+                <span className="phone-bottom-icon">
+                  <Icon name={tab.icon} size={21} />
+                </span>
+              )}
               <span className="phone-bottom-label">{tab.label}</span>
             </NavLink>
           ))}
         </nav>
       </div>
+
+      <NotificationDrawer
+        open={notifDrawerOpen}
+        onClose={() => setNotifDrawerOpen(false)}
+      />
     </div>
   )
 }

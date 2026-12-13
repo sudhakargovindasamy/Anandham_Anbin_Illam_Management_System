@@ -1,59 +1,92 @@
-/* Sculpted Porcelain Login Stage (inspired by Login-Page-7, themed for Light & Dark Claymorphism) */
+/* Sculpted Porcelain Login Stage — Anbin Illam (Light: White + Red + Charcoal | Dark: Ink + Lilac + Lava) */
 
 .porcelain-stage {
   --gx: 24%;
   --gy: 18%;
-  --porcelain-stage-bg: linear-gradient(180deg, #efece5 0%, #e7e3db 100%);
-  --porcelain-stage-glow: rgba(255, 255, 255, 0.72);
-  --porcelain-slab-bg: linear-gradient(155deg, #f8f6f1 0%, #edeae3 65%, #e8e4dc 100%);
-  --porcelain-slab-border: rgba(30, 32, 31, 0.11);
-  --porcelain-shadow-dark: rgba(174, 168, 157, 0.56);
-  --porcelain-shadow-light: rgba(255, 255, 255, 0.90);
-  --porcelain-inset-rim: rgba(255, 255, 255, 0.86);
-  --porcelain-well-bg: #e6e2da;
-  --porcelain-well-dark: rgba(166, 160, 149, 0.54);
-  --porcelain-well-light: rgba(255, 255, 255, 0.86);
-  --porcelain-ink: #1e201f;
-  --porcelain-ink-muted: #52504b;
-  --porcelain-accent: #1d7857;
-  --porcelain-accent-soft: rgba(29, 120, 87, 0.16);
-  --porcelain-accent-glow: rgba(29, 120, 87, 0.52);
-  --porcelain-detent-off: rgba(30, 32, 31, 0.18);
-  --porcelain-error: #a43b33;
-  --porcelain-cap-bg: linear-gradient(155deg, #f7f5f0 0%, #e7e3db 100%);
+  --porcelain-stage-bg:
+    linear-gradient(180deg, rgba(24, 24, 27, 0.16) 0%, rgba(24, 24, 27, 0.34) 100%),
+    url('/images/login-bg.jpg') center / cover no-repeat;
+  --porcelain-stage-glow: rgba(255, 255, 255, 0.22);
+  --porcelain-slab-bg: linear-gradient(155deg, rgba(255, 255, 255, 0.84) 0%, rgba(252, 249, 246, 0.78) 100%);
+  --porcelain-slab-border: rgba(24, 24, 27, 0.14);
+  --porcelain-slab-shadow:
+    0 28px 64px -14px rgba(24, 24, 27, 0.42),
+    0 0 42px -12px rgba(214, 40, 40, 0.16),
+    inset 0 1px 1px rgba(255, 255, 255, 0.85);
+  --porcelain-shadow-dark: rgba(24, 24, 27, 0.18);
+  --porcelain-shadow-light: rgba(255, 255, 255, 0.92);
+  --porcelain-inset-rim: rgba(255, 255, 255, 0.95);
+  --porcelain-well-bg: rgba(244, 244, 245, 0.88);
+  --porcelain-well-dark: rgba(24, 24, 27, 0.14);
+  --porcelain-well-light: rgba(255, 255, 255, 0.96);
+  --porcelain-ink: #18181b;
+  --porcelain-ink-muted: #52525b;
+  --porcelain-accent: #d62828;
+  --porcelain-accent-strong: #c81e1e;
+  --porcelain-accent-soft: rgba(214, 40, 40, 0.14);
+  --porcelain-accent-glow: rgba(214, 40, 40, 0.48);
+  --porcelain-detent-off: rgba(24, 24, 27, 0.18);
+  --porcelain-error: #c81e1e;
+  --porcelain-cap-bg: linear-gradient(155deg, #ffffff 0%, #f4f4f5 100%);
+  --porcelain-splash-bg: radial-gradient(circle at center, rgba(255, 255, 255, 0.97) 0%, rgba(250, 250, 250, 0.92) 55%, rgba(24, 24, 27, 0.78) 100%);
 
+  position: relative;
   min-height: 100dvh;
   display: grid;
   place-items: center;
   padding: 24px 16px;
   color: var(--porcelain-ink);
-  background:
-    radial-gradient(circle at var(--gx) var(--gy), var(--porcelain-stage-glow), transparent 56%),
-    var(--porcelain-stage-bg);
+  background: #18181b;
+}
+
+.porcelain-stage::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: var(--porcelain-stage-bg);
+}
+
+.porcelain-stage::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at var(--gx) var(--gy), var(--porcelain-stage-glow), transparent 56%);
 }
 
 :root[data-theme='dark'] .porcelain-stage {
   /* Night Mode Login: Ink Black + Soft Lilac + Lava Orange */
+  background: #0a0a0e;
   --porcelain-stage-bg:
-    radial-gradient(circle at 84% 16%, rgba(255, 87, 25, 0.10), transparent 44%),
-    linear-gradient(180deg, #0a0a0e 0%, #060609 100%);
+    radial-gradient(circle at 84% 16%, rgba(255, 87, 25, 0.14), transparent 44%),
+    linear-gradient(180deg, rgba(10, 10, 14, 0.40) 0%, rgba(6, 6, 9, 0.56) 100%),
+    url('/images/login-bg.jpg') center / cover no-repeat;
   --porcelain-stage-glow: rgba(203, 184, 246, 0.11);
-  --porcelain-slab-bg: linear-gradient(155deg, #1a1824 0%, #14131c 65%, #100f17 100%);
-  --porcelain-slab-border: rgba(214, 199, 247, 0.14);
+  --porcelain-slab-bg: linear-gradient(155deg, rgba(24, 21, 32, 0.80) 0%, rgba(12, 11, 18, 0.84) 100%);
+  --porcelain-slab-border: rgba(203, 184, 246, 0.22);
+  --porcelain-slab-shadow:
+    0 30px 70px -14px rgba(0, 0, 0, 0.82),
+    0 0 46px -14px rgba(255, 87, 25, 0.18),
+    inset 0 1px 1px rgba(214, 199, 247, 0.18);
   --porcelain-shadow-dark: rgba(0, 0, 0, 0.78);
   --porcelain-shadow-light: rgba(203, 184, 246, 0.07);
   --porcelain-inset-rim: rgba(214, 199, 247, 0.12);
-  --porcelain-well-bg: #08080c;
+  --porcelain-well-bg: rgba(10, 10, 14, 0.78);
   --porcelain-well-dark: rgba(0, 0, 0, 0.78);
   --porcelain-well-light: rgba(203, 184, 246, 0.065);
   --porcelain-ink: #f3eeff;
-  --porcelain-ink-muted: #c8b6f2;
+  --porcelain-ink-muted: #cbb8f6;
   --porcelain-accent: #ff5719;
+  --porcelain-accent-strong: #ff5719;
   --porcelain-accent-soft: rgba(255, 87, 25, 0.18);
   --porcelain-accent-glow: rgba(255, 114, 59, 0.62);
   --porcelain-detent-off: rgba(203, 184, 246, 0.22);
   --porcelain-error: #fca5a5;
   --porcelain-cap-bg: linear-gradient(155deg, #211f2d 0%, #161520 100%);
+  --porcelain-splash-bg: radial-gradient(circle at center, rgba(20, 19, 28, 0.97) 0%, rgba(10, 10, 14, 0.95) 60%, rgba(6, 6, 9, 0.96) 100%);
 }
 
 :root[data-theme='dark'] .porcelain-submit {
@@ -78,16 +111,30 @@
   --hx: -8px;
   --hy: -10px;
 
+  position: relative;
+  z-index: 1;
   width: 100%;
   max-width: 412px;
   border-radius: 28px;
   padding: 28px;
   background: var(--porcelain-slab-bg);
+  backdrop-filter: blur(24px) saturate(140%);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
   border: 1px solid var(--porcelain-slab-border);
-  box-shadow:
-    var(--sx) var(--sy) 28px var(--porcelain-shadow-dark),
-    var(--hx) var(--hy) 24px var(--porcelain-shadow-light),
-    inset 0 1px 1px var(--porcelain-inset-rim);
+  box-shadow: var(--porcelain-slab-shadow);
+  transition:
+    opacity 750ms cubic-bezier(0.16, 1, 0.3, 1) 220ms,
+    transform 750ms cubic-bezier(0.16, 1, 0.3, 1) 220ms;
+}
+
+.porcelain-slab.is-intro-hidden {
+  opacity: 0;
+  transform: translateY(16px) scale(0.96);
+}
+
+.porcelain-slab.is-intro-revealed {
+  opacity: 1;
+  transform: translateY(0) scale(1);
 }
 
 .porcelain-slab-top {
@@ -119,7 +166,10 @@
   box-shadow:
     2px 2px 6px var(--porcelain-shadow-dark),
     -1px -1px 4px var(--porcelain-shadow-light);
-  transition: color 150ms ease, transform 110ms ease;
+  transition:
+    color 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .porcelain-theme-btn:hover {
@@ -175,7 +225,7 @@
   box-shadow:
     2px 2px 6px var(--porcelain-shadow-dark),
     -1px -1px 4px var(--porcelain-shadow-light);
-  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 340ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .porcelain-groove[data-mode='signup'] .porcelain-groove-thumb {
@@ -198,6 +248,7 @@
   line-height: 1;
   color: var(--porcelain-ink-muted);
   cursor: pointer;
+  transition: color 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .porcelain-groove button[aria-pressed='true'] {
@@ -207,7 +258,21 @@
 .porcelain-dial-wrap {
   display: grid;
   place-items: center;
+  gap: 8px;
   margin: 6px 0 14px;
+}
+
+.porcelain-dial-caption {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--porcelain-ink-muted);
+  text-align: center;
+  transition: color 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.porcelain-dial-caption.is-ready {
+  color: var(--porcelain-accent);
 }
 
 .porcelain-dial {
@@ -226,7 +291,7 @@
 .porcelain-detents {
   position: absolute;
   inset: 0;
-  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .porcelain-detent {
@@ -240,7 +305,9 @@
   background: var(--porcelain-detent-off);
   transform-origin: 2px 28px;
   transform: rotate(calc(var(--i) * 45deg));
-  transition: background-color 180ms ease, box-shadow 180ms ease;
+  transition:
+    background-color 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .porcelain-detent.is-on {
@@ -261,6 +328,7 @@
   box-shadow:
     3px 4px 8px var(--porcelain-shadow-dark),
     -2px -2px 6px var(--porcelain-shadow-light);
+  transition: color 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .porcelain-dial-cap.is-ready {
@@ -281,6 +349,7 @@
   font-size: 13px;
   color: var(--porcelain-ink-muted);
   text-align: center;
+  transition: color 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .porcelain-label {
@@ -291,6 +360,21 @@
   color: var(--porcelain-ink-muted);
 }
 
+.porcelain-fields-panel {
+  animation: anbin-fields-enter 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes anbin-fields-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .porcelain-well {
   margin-bottom: 14px;
   border-radius: 13px;
@@ -298,12 +382,13 @@
   box-shadow:
     inset 3px 4px 7px var(--porcelain-well-dark),
     inset -2px -3px 6px var(--porcelain-well-light);
-  transition: box-shadow 160ms ease;
+  transition: box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .porcelain-well:focus-within {
   box-shadow:
     0 0 0 2.5px var(--porcelain-accent-soft),
+    0 0 0 1px var(--porcelain-accent),
     inset 3px 4px 7px var(--porcelain-well-dark),
     inset -2px -3px 6px var(--porcelain-well-light);
 }
@@ -349,29 +434,36 @@
 .porcelain-submit {
   width: 100%;
   height: 46px;
-  border: 1px solid var(--porcelain-inset-rim);
+  border: 1px solid rgba(255, 255, 255, 0.24);
   border-radius: 14px;
-  background: var(--porcelain-cap-bg);
+  background: linear-gradient(180deg, var(--porcelain-accent) 0%, var(--porcelain-accent-strong) 100%);
   font-family: var(--font-sans);
   font-size: 14px;
   font-weight: 700;
-  color: var(--porcelain-ink);
+  color: #ffffff;
   cursor: pointer;
   box-shadow:
-    var(--sx) var(--sy) 18px var(--porcelain-shadow-dark),
-    var(--hx) var(--hy) 14px var(--porcelain-shadow-light);
-  transition: transform 110ms ease, box-shadow 160ms ease, color 160ms ease;
+    0 12px 26px -6px rgba(214, 40, 40, 0.42),
+    0 4px 12px -2px rgba(24, 24, 27, 0.18),
+    inset 0 1px 2px rgba(255, 255, 255, 0.35);
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .porcelain-submit:hover:not(:disabled) {
     transform: translateY(-1px);
+    filter: brightness(1.06);
   }
 }
 
 .porcelain-submit:active:not(:disabled) {
   transform: translateY(1px);
-  box-shadow: inset 3px 4px 8px var(--porcelain-well-dark);
+  box-shadow:
+    0 4px 10px -4px rgba(214, 40, 40, 0.35),
+    inset 0 3px 6px rgba(120, 12, 12, 0.45);
 }
 
 .porcelain-submit:disabled {
@@ -408,10 +500,323 @@
   }
 }
 
+/* Persistent Top-Right Brand Emblem + Center-to-Corner Glide */
+
+.anbin-corner-emblem {
+  --emblem-inset: 20px;
+  --emblem-size: 52px;
+  --emblem-offset: calc(var(--emblem-inset) + var(--emblem-size) / 2);
+
+  position: fixed;
+  top: var(--emblem-inset);
+  right: var(--emblem-inset);
+  z-index: 60;
+  width: var(--emblem-size);
+  height: var(--emblem-size);
+  pointer-events: none;
+  transform-origin: center center;
+  transform: translate(0, 0) scale(1) rotate(0deg);
+  filter: drop-shadow(0 4px 12px rgba(24, 24, 27, 0.14));
+  transition:
+    transform 1350ms cubic-bezier(0.16, 1, 0.3, 1),
+    filter 1350ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.anbin-corner-emblem::after {
+  content: '';
+  position: absolute;
+  inset: -14px;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--porcelain-accent-glow) 0%, var(--porcelain-accent-soft) 45%, transparent 74%);
+  filter: blur(10px);
+  opacity: 0.25;
+  transform: scale(0.95);
+  transition:
+    opacity 1350ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 1350ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.anbin-corner-emblem.is-centered {
+  transform: translate(
+      calc(-50vw + var(--emblem-offset)),
+      calc(50dvh - var(--emblem-offset))
+    )
+    scale(1.65)
+    rotate(-8deg);
+  filter: drop-shadow(0 0 24px var(--porcelain-accent-glow));
+}
+
+.anbin-corner-emblem.is-centered::after {
+  opacity: 0.95;
+  transform: scale(1.45);
+}
+
+.anbin-corner-emblem-inner {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  color: var(--porcelain-ink);
+  filter: drop-shadow(0 2px 8px rgba(255, 255, 255, 0.55));
+  animation: anbin-emblem-in 820ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+:root[data-theme='dark'] .anbin-corner-emblem-inner {
+  filter: drop-shadow(0 2px 10px rgba(0, 0, 0, 0.65));
+}
+
+.anbin-corner-emblem.is-centered .anbin-logo-steam {
+  animation: anbin-steam-rise 1500ms ease-in-out infinite;
+}
+
+@media (max-width: 480px) {
+  .anbin-corner-emblem {
+    --emblem-inset: 14px;
+    --emblem-size: 44px;
+  }
+
+  .anbin-corner-emblem.is-centered {
+    transform: translate(
+        calc(-50vw + var(--emblem-offset)),
+        calc(50dvh - var(--emblem-offset))
+      )
+      scale(1.85)
+      rotate(-8deg);
+  }
+}
+
+/* Cinematic Anbin Illam Entrance Animation */
+
+.anbin-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--porcelain-splash-bg);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  cursor: pointer;
+  transition:
+    opacity 750ms cubic-bezier(0.16, 1, 0.3, 1),
+    backdrop-filter 750ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.anbin-splash.is-fading {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.anbin-splash-text {
+  position: fixed;
+  top: calc(50% + 76px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 8px;
+  transition:
+    opacity 460ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 460ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.anbin-splash.is-fading .anbin-splash-text {
+  opacity: 0;
+  transform: translateX(-50%) translateY(10px) scale(0.96);
+}
+
+.anbin-splash.is-fading .anbin-splash-ring {
+  opacity: 0;
+}
+
+.anbin-splash.is-fading .anbin-splash-skip {
+  opacity: 0;
+}
+
+.anbin-splash-ring {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: 112px;
+  height: 112px;
+  margin: -56px 0 0 -56px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle, var(--porcelain-accent-soft) 0%, transparent 72%);
+  box-shadow: 0 0 46px var(--porcelain-accent-soft);
+  animation: anbin-emblem-in 820ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition: opacity 460ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.anbin-splash-ring::after {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  border: 1.5px solid var(--porcelain-accent);
+  opacity: 0.35;
+  animation: anbin-ring-pulse 1550ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.anbin-splash-title {
+  font-family: 'IBM Plex Mono', var(--font-mono);
+  font-size: clamp(20px, 4vw, 26px);
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: var(--porcelain-ink);
+  animation: anbin-title-in 680ms cubic-bezier(0.22, 1, 0.36, 1) 160ms both;
+}
+
+.anbin-splash-sub {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--porcelain-ink-muted);
+  animation: anbin-sub-in 560ms cubic-bezier(0.22, 1, 0.36, 1) 300ms both;
+}
+
+.anbin-splash-skip {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--porcelain-slab-border);
+  background: var(--porcelain-cap-bg);
+  color: var(--porcelain-ink-muted);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+  transition:
+    color 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.anbin-splash-skip:hover {
+  color: var(--porcelain-ink);
+  transform: translateY(-1px);
+}
+
+.anbin-splash .anbin-logo-steam,
+.porcelain-dial-cap.is-ready .anbin-logo-steam {
+  animation: anbin-steam-rise 1500ms ease-in-out infinite;
+}
+
+.anbin-logo-steam-2 {
+  animation-delay: 220ms;
+}
+
+.anbin-logo-steam-3 {
+  animation-delay: 440ms;
+}
+
+@keyframes anbin-emblem-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+    filter: blur(8px);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.08);
+    filter: blur(0px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0px);
+  }
+}
+
+@keyframes anbin-ring-pulse {
+  0% {
+    opacity: 0;
+    transform: scale(0.75);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(1.12);
+  }
+  100% {
+    opacity: 0.28;
+    transform: scale(1.26);
+  }
+}
+
+@keyframes anbin-title-in {
+  0% {
+    opacity: 0;
+    letter-spacing: 0.32em;
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    letter-spacing: 0.18em;
+    transform: translateY(0);
+  }
+}
+
+@keyframes anbin-sub-in {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes anbin-steam-rise {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: translateY(0);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .porcelain-groove-thumb,
+  .porcelain-groove button,
+  .porcelain-theme-btn,
   .porcelain-detents,
-  .porcelain-submit {
+  .porcelain-detent,
+  .porcelain-dial-cap,
+  .porcelain-dial-caption,
+  .porcelain-well,
+  .porcelain-submit,
+  .porcelain-slab,
+  .anbin-corner-emblem,
+  .anbin-corner-emblem::after,
+  .anbin-splash,
+  .anbin-splash-ring,
+  .anbin-splash-text,
+  .anbin-splash-skip {
     transition: none;
+  }
+
+  .porcelain-fields-panel,
+  .anbin-corner-emblem-inner,
+  .anbin-splash-ring,
+  .anbin-splash-ring::after,
+  .anbin-splash-title,
+  .anbin-splash-sub,
+  .anbin-logo-steam {
+    animation: none;
   }
 }

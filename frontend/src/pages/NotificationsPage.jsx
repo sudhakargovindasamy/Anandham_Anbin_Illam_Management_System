@@ -151,7 +151,7 @@ export function NotificationsPage() {
                     padding: '0.9rem 1.05rem',
                   }}
                 >
-                  <div className="stack-sm" style={{ gap: '0.25rem', flex: '1 1 300px' }}>
+                  <div className="stack-sm" style={{ gap: '0.25rem', flex: '1 1 220px', minWidth: 0 }}>
                     <div className="row-wrap" style={{ gap: '0.5rem' }}>
                       <strong>{n.title}</strong>
                       {!n.read && <Badge tone="warning">Unread</Badge>}

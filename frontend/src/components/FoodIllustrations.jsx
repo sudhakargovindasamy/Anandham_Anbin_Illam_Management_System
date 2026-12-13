@@ -81,3 +81,61 @@ export function BrandClocheMark({ size = 20 }) {
     </svg>
   )
 }
+
+export function AnbinIllamLogo({ size = 28, className = '' }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 48 48"
+      fill="none"
+      className={className}
+      aria-hidden="true"
+    >
+      {/* Warm house roof */}
+      <path
+        d="M6.5 21.5L24 7.5L41.5 21.5"
+        stroke="currentColor"
+        strokeWidth="3.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      {/* House walls / shelter */}
+      <path
+        d="M11.5 18.5V37.5C11.5 39.1569 12.8431 40.5 14.5 40.5H33.5C35.1569 40.5 36.5 39.1569 36.5 37.5V18.5"
+        stroke="currentColor"
+        strokeWidth="2.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        opacity="0.88"
+      />
+      {/* Warm hearth / communal bowl */}
+      <path
+        d="M16.5 28.5H31.5C31.5 32.6421 28.1421 36 24 36C19.8579 36 16.5 32.6421 16.5 28.5Z"
+        fill="var(--porcelain-accent, #D62828)"
+      />
+      {/* Rising steam wisps */}
+      <path
+        className="anbin-logo-steam anbin-logo-steam-1"
+        d="M19.5 24.5C19.5 22.8 21 22.2 21 20.5"
+        stroke="var(--porcelain-accent, #D62828)"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+      <path
+        className="anbin-logo-steam anbin-logo-steam-2"
+        d="M24 24C24 22 25.6 21.3 25.6 19.3"
+        stroke="var(--porcelain-accent, #D62828)"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+      <path
+        className="anbin-logo-steam anbin-logo-steam-3"
+        d="M28.5 24.5C28.5 22.8 30 22.2 30 20.5"
+        stroke="var(--porcelain-accent, #D62828)"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+    </svg>
+  )
+}

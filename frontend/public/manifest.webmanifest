@@ -1,0 +1,17 @@
+{
+  "name": "Anbin Illam",
+  "short_name": "Anbin Illam",
+  "description": "Anbin Illam – Hostel Community Hub",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#e4dbd0",
+  "theme_color": "#be1e1e",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

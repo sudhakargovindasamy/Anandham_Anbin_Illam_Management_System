@@ -276,6 +276,34 @@ class AuthAndSecurityIntegrationTest {
         mockMvc.perform(put("/api/auth/me/photo")
                         .header("Authorization", "Bearer " + memberToken)
                         .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "profilePhoto", "data:image/png;base64,!!!not-valid-base64!!!"))))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(put("/api/auth/me/photo")
+                        .header("Authorization", "Bearer " + memberToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "profilePhoto", samplePngDataUri.replace("data:image/png;base64,", "DATA:IMAGE/PNG;BASE64,")))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.profilePhoto").value(samplePngDataUri));
+
+        mockMvc.perform(put("/api/auth/me/photo")
+                        .header("Authorization", "Bearer " + memberToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "profilePhoto", samplePngDataUri.replace("data:image/png;base64,", "data:image/jpg;base64,")))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.profilePhoto").value(
+                        samplePngDataUri.replace("data:image/png;base64,", "data:image/jpeg;base64,")));
+
+        mockMvc.perform(get("/api/does-not-exist")
+                        .header("Authorization", "Bearer " + memberToken))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(put("/api/auth/me/photo")
+                        .header("Authorization", "Bearer " + memberToken)
+                        .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("profilePhoto", samplePngDataUri))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.profilePhoto").value(samplePngDataUri));

@@ -1,0 +1,272 @@
+package com.anandham.foodmonitor.service;
+
+import com.anandham.foodmonitor.dto.BillAnalyticsDto;
+import com.anandham.foodmonitor.dto.BillRecordDto;
+import com.anandham.foodmonitor.dto.CreateBillRequest;
+import com.anandham.foodmonitor.dto.ReviewBillRequest;
+import com.anandham.foodmonitor.entity.BillCategory;
+import com.anandham.foodmonitor.entity.BillRecord;
+import com.anandham.foodmonitor.entity.BillStatus;
+import com.anandham.foodmonitor.entity.User;
+import com.anandham.foodmonitor.exception.BadRequestException;
+import com.anandham.foodmonitor.exception.ResourceNotFoundException;
+import com.anandham.foodmonitor.repository.BillRecordRepository;
+import com.anandham.foodmonitor.security.CurrentUserService;
+import jakarta.persistence.criteria.Predicate;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class BillService {
+
+    private static final int MAX_RECEIPT_DATA_URI_LENGTH = 600_000;
+    private static final List<String> ALLOWED_IMAGE_PREFIXES = List.of(
+            "data:image/jpeg;base64,",
+            "data:image/jpg;base64,",
+            "data:image/png;base64,",
+            "data:image/webp;base64,");
+
+    private final BillRecordRepository billRecordRepository;
+    private final CurrentUserService currentUserService;
+    private final DtoMapper dtoMapper;
+
+    public BillService(
+            BillRecordRepository billRecordRepository,
+            CurrentUserService currentUserService,
+            DtoMapper dtoMapper) {
+        this.billRecordRepository = billRecordRepository;
+        this.currentUserService = currentUserService;
+        this.dtoMapper = dtoMapper;
+    }
+
+    @Transactional
+    public BillRecordDto createBill(CreateBillRequest request) {
+        User current = currentUserService.requireCurrentUser();
+
+        String normalizedImage = normalizeReceiptImage(request.receiptImage());
+
+        BillRecord bill = new BillRecord();
+        bill.setUploadedByUser(current);
+        bill.setUploadedByMember(current.getMember());
+        bill.setBillDate(request.billDate());
+        bill.setVendorName(request.vendorName().trim());
+        bill.setCategory(request.category());
+        bill.setTotalAmount(request.totalAmount().setScale(2, RoundingMode.HALF_UP));
+        bill.setItemsSummary(trimToNull(request.itemsSummary()));
+        bill.setOcrRawText(trimToNull(request.ocrRawText()));
+        bill.setReceiptImage(normalizedImage);
+        bill.setStatus(BillStatus.PENDING_REVIEW);
+
+        return dtoMapper.toBillRecordDto(billRecordRepository.saveAndFlush(bill));
+    }
+
+    @Transactional(readOnly = true)
+    public List<BillRecordDto> getMyBills() {
+        User current = currentUserService.requireCurrentUser();
+        return billRecordRepository.findByUploadedByUserIdOrderByBillDateDescCreatedAtDesc(current.getId())
+                .stream()
+                .map(dtoMapper::toBillRecordDto)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<BillRecordDto> listBills(String month, BillCategory category, BillStatus status) {
+        YearMonth parsedMonth = parseOptionalMonth(month);
+
+        Specification<BillRecord> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            if (parsedMonth != null) {
+                predicates.add(cb.between(
+                        root.get("billDate"),
+                        parsedMonth.atDay(1),
+                        parsedMonth.atEndOfMonth()));
+            }
+            if (category != null) {
+                predicates.add(cb.equal(root.get("category"), category));
+            }
+            if (status != null) {
+                predicates.add(cb.equal(root.get("status"), status));
+            }
+            return cb.and(predicates.toArray(Predicate[]::new));
+        };
+
+        Sort sort = Sort.by(Sort.Order.desc("billDate"), Sort.Order.desc("createdAt"));
+        return billRecordRepository.findAll(spec, sort).stream()
+                .map(dtoMapper::toBillRecordDto)
+                .toList();
+    }
+
+    @Transactional
+    public BillRecordDto reviewBill(Long id, ReviewBillRequest request) {
+        User admin = currentUserService.requireCurrentUser();
+        if (request.status() != BillStatus.VERIFIED && request.status() != BillStatus.REJECTED) {
+            throw new BadRequestException("Review status must be VERIFIED or REJECTED");
+        }
+
+        BillRecord bill = billRecordRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Bill record not found"));
+
+        bill.setStatus(request.status());
+        bill.setAdminNotes(trimToNull(request.adminNotes()));
+        bill.setReviewedByUser(admin);
+        bill.setReviewedAt(Instant.now());
+
+        return dtoMapper.toBillRecordDto(billRecordRepository.saveAndFlush(bill));
+    }
+
+    @Transactional(readOnly = true)
+    public BillAnalyticsDto getAnalytics(String month) {
+        YearMonth targetMonth = month != null && !month.isBlank()
+                ? parseOptionalMonth(month)
+                : YearMonth.now();
+
+        LocalDate start = targetMonth.atDay(1);
+        LocalDate end = targetMonth.atEndOfMonth();
+        List<BillRecord> monthBills = billRecordRepository
+                .findByBillDateBetweenOrderByBillDateDescCreatedAtDesc(start, end);
+
+        long verifiedCount = 0;
+        long pendingCount = 0;
+        long rejectedCount = 0;
+        BigDecimal verifiedTotal = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+
+        Map<BillCategory, BigDecimal> categoryAmounts = new EnumMap<>(BillCategory.class);
+        Map<BillCategory, Long> categoryCounts = new EnumMap<>(BillCategory.class);
+        for (BillCategory cat : BillCategory.values()) {
+            categoryAmounts.put(cat, BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
+            categoryCounts.put(cat, 0L);
+        }
+
+        Map<LocalDate, BigDecimal> dailyAmounts = new TreeMap<>();
+        Map<LocalDate, Long> dailyCounts = new TreeMap<>();
+
+        for (BillRecord bill : monthBills) {
+            switch (bill.getStatus()) {
+                case VERIFIED -> {
+                    verifiedCount++;
+                    BigDecimal amt = bill.getTotalAmount();
+                    verifiedTotal = verifiedTotal.add(amt);
+                    categoryAmounts.put(bill.getCategory(), categoryAmounts.get(bill.getCategory()).add(amt));
+                    categoryCounts.put(bill.getCategory(), categoryCounts.get(bill.getCategory()) + 1);
+                    dailyAmounts.merge(bill.getBillDate(), amt, BigDecimal::add);
+                    dailyCounts.merge(bill.getBillDate(), 1L, Long::sum);
+                }
+                case PENDING_REVIEW -> pendingCount++;
+                case REJECTED -> rejectedCount++;
+            }
+        }
+
+        LocalDate today = LocalDate.now();
+        BigDecimal todayTotal;
+        if (!today.isBefore(start) && !today.isAfter(end)) {
+            todayTotal = dailyAmounts.getOrDefault(today, BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
+        } else {
+            todayTotal = billRecordRepository.findByBillDateAndStatus(today, BillStatus.VERIFIED)
+                    .stream()
+                    .map(BillRecord::getTotalAmount)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add)
+                    .setScale(2, RoundingMode.HALF_UP);
+        }
+
+        final BigDecimal denominator = verifiedTotal;
+        List<BillAnalyticsDto.CategoryBreakdown> categories = new ArrayList<>();
+        for (BillCategory cat : BillCategory.values()) {
+            BigDecimal amount = categoryAmounts.get(cat);
+            long count = categoryCounts.get(cat);
+            double percentage = denominator.compareTo(BigDecimal.ZERO) > 0
+                    ? amount.multiply(BigDecimal.valueOf(100))
+                            .divide(denominator, 1, RoundingMode.HALF_UP)
+                            .doubleValue()
+                    : 0.0;
+            categories.add(new BillAnalyticsDto.CategoryBreakdown(
+                    cat,
+                    cat.getLabel(),
+                    amount,
+                    count,
+                    percentage));
+        }
+        categories.sort(Comparator.comparing(BillAnalyticsDto.CategoryBreakdown::totalAmount).reversed());
+
+        List<BillAnalyticsDto.DailyTotal> dailyTotals = dailyAmounts.entrySet().stream()
+                .map(entry -> new BillAnalyticsDto.DailyTotal(
+                        entry.getKey(),
+                        entry.getValue().setScale(2, RoundingMode.HALF_UP),
+                        dailyCounts.getOrDefault(entry.getKey(), 0L)))
+                .toList();
+
+        return new BillAnalyticsDto(
+                targetMonth.toString(),
+                verifiedTotal,
+                verifiedTotal,
+                todayTotal,
+                verifiedCount,
+                pendingCount,
+                rejectedCount,
+                categories,
+                dailyTotals);
+    }
+
+    private YearMonth parseOptionalMonth(String month) {
+        if (month == null || month.isBlank()) {
+            return null;
+        }
+        try {
+            return YearMonth.parse(month.trim());
+        } catch (DateTimeParseException ex) {
+            throw new BadRequestException("Invalid month format. Expected YYYY-MM");
+        }
+    }
+
+    private String normalizeReceiptImage(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        if (trimmed.length() > MAX_RECEIPT_DATA_URI_LENGTH) {
+            throw new BadRequestException("Receipt image is too large (max ~400 KB after compression)");
+        }
+        String lower = trimmed.toLowerCase(Locale.ROOT);
+        String matchedPrefix = ALLOWED_IMAGE_PREFIXES.stream()
+                .filter(lower::startsWith)
+                .findFirst()
+                .orElseThrow(() -> new BadRequestException(
+                        "Unsupported receipt image format. Upload a JPEG, PNG, or WebP photo."));
+        String canonicalPrefix = matchedPrefix.equals("data:image/jpg;base64,")
+                ? "data:image/jpeg;base64,"
+                : matchedPrefix;
+        String base64Part = trimmed.substring(matchedPrefix.length());
+        if (base64Part.isEmpty()) {
+            throw new BadRequestException("Receipt image data is empty");
+        }
+        try {
+            Base64.getDecoder().decode(base64Part);
+        } catch (IllegalArgumentException ex) {
+            throw new BadRequestException("Receipt image contains invalid base64 data");
+        }
+        return canonicalPrefix + base64Part;
+    }
+
+    private String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+}

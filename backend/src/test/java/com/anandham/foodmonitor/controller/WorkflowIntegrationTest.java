@@ -511,6 +511,77 @@ class WorkflowIntegrationTest {
         return member;
     }
 
+    @Test
+    void shouldAutoDispatchSameDayCookingAndCleaningNotificationsIdempotentlyOnMyNotifications() throws Exception {
+        String adminToken = loginAndExtractToken("testadmin", "TestAdminPassword123!");
+        LocalDate today = LocalDate.now();
+
+        MvcResult cookGenResult = mockMvc.perform(post("/api/cooking-assignments/generate")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "startDate", today.toString(),
+                                "endDate", today.toString(),
+                                "allowSameDayOverlap", false))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.createdCount").value(1))
+                .andReturn();
+        long cook1Id = objectMapper.readTree(cookGenResult.getResponse().getContentAsString())
+                .get("createdAssignments").get(0).get("cooks").get(0).get("member").get("id").asLong();
+
+        MvcResult cleanGenResult = mockMvc.perform(post("/api/cleaning-assignments/generate")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "startDate", today.toString(),
+                                "endDate", today.toString(),
+                                "allowSameDayOverlap", false))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.createdCount").value(1))
+                .andReturn();
+        long cleanerId = objectMapper.readTree(cleanGenResult.getResponse().getContentAsString())
+                .get("createdAssignments").get(0).get("member").get("id").asLong();
+
+        String cookToken = loginAndExtractToken(usernameForMemberId(cook1Id), "Pass12345!");
+        String cleanerToken = loginAndExtractToken(usernameForMemberId(cleanerId), "Pass12345!");
+        String cookTitle = "Today's Cooking Schedule (" + today + ")";
+        String cleanTitle = "Today's Cleaning Schedule (" + today + ")";
+
+        // First call auto-creates today's cooking notification for assigned cook
+        MvcResult cookRes1 = mockMvc.perform(get("/api/notifications/my")
+                        .header("Authorization", "Bearer " + cookToken))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode cookJson1 = objectMapper.readTree(cookRes1.getResponse().getContentAsString());
+        assertThat(countNotificationsWithTitle(cookJson1.get("notifications"), cookTitle)).isEqualTo(1);
+
+        // Repeat call is idempotent (still exactly 1 same-day notification)
+        MvcResult cookRes2 = mockMvc.perform(get("/api/notifications/my")
+                        .header("Authorization", "Bearer " + cookToken))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode cookJson2 = objectMapper.readTree(cookRes2.getResponse().getContentAsString());
+        assertThat(countNotificationsWithTitle(cookJson2.get("notifications"), cookTitle)).isEqualTo(1);
+
+        // Assigned cleaner also gets today's cleaning notification idempotently
+        MvcResult cleanRes = mockMvc.perform(get("/api/notifications/my")
+                        .header("Authorization", "Bearer " + cleanerToken))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode cleanJson = objectMapper.readTree(cleanRes.getResponse().getContentAsString());
+        assertThat(countNotificationsWithTitle(cleanJson.get("notifications"), cleanTitle)).isEqualTo(1);
+    }
+
+    private long countNotificationsWithTitle(JsonNode notifications, String title) {
+        long count = 0;
+        for (JsonNode item : notifications) {
+            if (title.equals(item.get("title").asString())) {
+                count++;
+            }
+        }
+        return count;
+    }
+
     private String usernameForMemberId(long memberId) {
         if (memberId == m1.getId()) return "arjun_w";
         if (memberId == m2.getId()) return "bala_w";
