@@ -1,4 +1,4 @@
-name: Keep Render Backend Warm
+name: Keep Render Services Warm
 
 on:
   schedule:
@@ -9,14 +9,25 @@ jobs:
   ping-render:
     runs-on: ubuntu-latest
     steps:
-      - name: Ping Render health endpoint
+      - name: Ping Render backend health endpoint
         env:
           RENDER_HEALTH_URL: ${{ vars.RENDER_HEALTH_URL }}
         run: |
           if [ -z "$RENDER_HEALTH_URL" ]; then
-            echo "RENDER_HEALTH_URL repository variable is not set yet. Skipping ping."
-            exit 0
+            echo "RENDER_HEALTH_URL repository variable is not set yet. Skipping backend ping."
+          else
+            curl -fsS --max-time 30 "$RENDER_HEALTH_URL"
+            echo ""
+            echo "Render backend is healthy and warm."
           fi
-          curl -fsS --max-time 30 "$RENDER_HEALTH_URL"
-          echo ""
-          echo "Render backend is healthy and warm."
+
+      - name: Ping Render frontend URL
+        env:
+          RENDER_FRONTEND_URL: ${{ vars.RENDER_FRONTEND_URL }}
+        run: |
+          if [ -z "$RENDER_FRONTEND_URL" ]; then
+            echo "RENDER_FRONTEND_URL repository variable is not set yet. Skipping frontend ping."
+          else
+            curl -fsS --max-time 30 "$RENDER_FRONTEND_URL" > /dev/null
+            echo "Render frontend responded OK."
+          fi
