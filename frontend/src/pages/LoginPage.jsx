@@ -5,6 +5,7 @@ import { Button } from '../components/Button'
 import { Card } from '../components/Card'
 import { BrandClocheMark, FoodIllustration } from '../components/FoodIllustrations'
 import { InputField } from '../components/FormFields'
+import { ThemeToggle } from '../components/ThemeToggle'
 import { useAuth } from '../hooks/useAuth'
 import { formatApiError } from '../services/apiClient'
 
@@ -40,6 +41,7 @@ export function LoginPage() {
   return (
     <div
       style={{
+        position: 'relative',
         minHeight: '100vh',
         display: 'flex',
         alignItems: 'center',
@@ -47,6 +49,9 @@ export function LoginPage() {
         padding: '1.5rem',
       }}
     >
+      <div style={{ position: 'fixed', top: '1rem', right: '1rem', zIndex: 20 }}>
+        <ThemeToggle />
+      </div>
       <div style={{ width: '100%', maxWidth: '430px' }} className="stack-md">
         <div style={{ textAlign: 'center' }} className="stack-sm">
           <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '0.75rem' }}>

@@ -8,16 +8,16 @@ export function MemberAvatar({ name, tone = 'neutral', size = 32 }) {
     tone === 'cooking'
       ? {
           bg: 'var(--color-primary-soft)',
-          color: 'var(--color-primary)',
+          color: 'var(--color-primary-text)',
           border: 'var(--color-primary-border)',
-          shadow: '0 4px 10px -3px rgba(190, 30, 30, 0.2), inset 0 2px 3px rgba(255, 255, 255, 0.9), inset -1px -2px 4px rgba(190, 30, 30, 0.14)',
+          shadow: 'var(--clay-shadow-icon-cooking)',
         }
       : tone === 'cleaning'
         ? {
             bg: 'var(--color-accent-teal-soft)',
             color: 'var(--color-accent-teal)',
             border: 'var(--color-accent-teal-border)',
-            shadow: '0 4px 10px -3px rgba(15, 118, 110, 0.2), inset 0 2px 3px rgba(255, 255, 255, 0.9), inset -1px -2px 4px rgba(15, 118, 110, 0.14)',
+            shadow: 'var(--clay-shadow-icon-cleaning)',
           }
         : {
             bg: 'var(--color-surface-elevated)',

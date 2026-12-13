@@ -8,6 +8,20 @@
       content="Coordinate night cooking rotations, kitchen cleaning schedules, daily menus, and member duties at Anandham Foundation Hostel."
     />
     <meta name="theme-color" content="#f3ede6" />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('anandham_theme');
+          var theme = saved === 'dark' || saved === 'light'
+            ? saved
+            : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+          document.documentElement.setAttribute('data-theme', theme);
+          document.documentElement.style.colorScheme = theme;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', theme === 'dark' ? '#161418' : '#f3ede6');
+        } catch (e) {}
+      })();
+    </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>Anandham – Night Food Monitor</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />

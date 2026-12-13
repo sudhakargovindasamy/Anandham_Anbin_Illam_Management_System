@@ -6,6 +6,7 @@ import { Badge } from '../components/Badge'
 import { Button } from '../components/Button'
 import { BrandClocheMark } from '../components/FoodIllustrations'
 import { Icon } from '../components/Icons'
+import { ThemeToggle } from '../components/ThemeToggle'
 
 export function AppLayout() {
   const { user, isAdmin, unreadCount, logout } = useAuth()
@@ -129,15 +130,18 @@ export function AppLayout() {
               </div>
             </div>
           </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={handleLogout}
-            style={{ width: '100%' }}
-          >
-            <Icon name="logout" size={15} />
-            Sign Out
-          </Button>
+          <div className="stack-sm" style={{ gap: '0.5rem' }}>
+            <ThemeToggle style={{ width: '100%' }} />
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={handleLogout}
+              style={{ width: '100%' }}
+            >
+              <Icon name="logout" size={15} />
+              Sign Out
+            </Button>
+          </div>
         </div>
       </aside>
 
@@ -158,7 +162,10 @@ export function AppLayout() {
               Anandham Night Food Monitor
             </span>
           </div>
-          <Badge tone={isAdmin ? 'info' : 'neutral'}>{user?.role}</Badge>
+          <div className="row-wrap" style={{ gap: '0.45rem' }}>
+            <ThemeToggle compact />
+            <Badge tone={isAdmin ? 'info' : 'neutral'}>{user?.role}</Badge>
+          </div>
         </header>
 
         <header className="phone-topbar" aria-label="Mobile top bar">
@@ -174,6 +181,7 @@ export function AppLayout() {
             </span>
           </NavLink>
           <div className="phone-topbar-actions">
+            <ThemeToggle compact className="phone-icon-btn" />
             <NavLink
               to="/food"
               className={({ isActive }) => `phone-icon-btn ${isActive ? 'active' : ''}`}

@@ -1,5 +1,5 @@
 :root {
-  /* Color Palette: Warm Porcelain Clay & Rich Terracotta Crimson */
+  /* Light Claymorphism Palette: Warm Porcelain Clay & Rich Terracotta Crimson */
   --color-bg-canvas: #f3ede6;
   --color-bg-canvas-accent: #e9dfd4;
   --color-bg-subtle: #ede5dc;
@@ -11,6 +11,7 @@
   --color-primary: #be1e1e;
   --color-primary-bright: #d42b2b;
   --color-primary-hover: #a11717;
+  --color-primary-text: #be1e1e;
   --color-primary-soft: #fdeeee;
   --color-primary-border: #fbc9c9;
 
@@ -32,6 +33,7 @@
   --color-border-subtle: rgba(168, 146, 130, 0.22);
   --color-border-strong: rgba(146, 124, 108, 0.34);
   --color-rule: rgba(168, 146, 130, 0.18);
+  --color-primary-rim: rgba(255, 225, 225, 0.32);
 
   /* Semantic Status Colors */
   --color-success-text: #14532d;
@@ -44,11 +46,22 @@
 
   --color-danger-text: #991b1b;
   --color-danger-bg: #fee2e2;
+  --color-danger-hover-bg: #fecaca;
   --color-danger-border: #fecaca;
 
   --color-info-text: #991b1b;
   --color-info-bg: #fdeeee;
   --color-info-border: #fbc9c9;
+
+  /* Ambient Canvas & Browser Surfaces */
+  --canvas-ambient-image:
+    radial-gradient(circle at 12% 10%, rgba(255, 255, 255, 0.65) 0%, transparent 45%),
+    radial-gradient(circle at 88% 14%, rgba(253, 226, 226, 0.55) 0%, transparent 42%),
+    radial-gradient(circle at 82% 88%, rgba(226, 248, 243, 0.50) 0%, transparent 44%);
+  --color-selection-bg: rgba(190, 30, 30, 0.16);
+  --scrollbar-thumb: rgba(138, 118, 104, 0.34);
+  --scrollbar-thumb-hover: rgba(138, 118, 104, 0.50);
+  --color-backdrop: rgba(34, 24, 18, 0.36);
 
   /* Typography */
   --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -80,7 +93,7 @@
   --radius-xl: 28px;
   --radius-full: 9999px;
 
-  /* Claymorphism Sculpted Depth Layers */
+  /* Claymorphism Sculpted Depth Layers (Light) */
   --clay-shadow-card:
     0 14px 28px -8px rgba(72, 48, 34, 0.11),
     0 4px 10px -2px rgba(72, 48, 34, 0.06),
@@ -103,10 +116,35 @@
     inset 2px 3px 6px rgba(146, 120, 102, 0.14),
     inset -2px -2px 5px rgba(255, 255, 255, 0.90);
 
+  --clay-shadow-row:
+    0 4px 10px -4px rgba(72, 48, 34, 0.08),
+    inset 0 2px 3px rgba(255, 255, 255, 0.90),
+    inset -1px -2px 5px rgba(178, 152, 134, 0.10);
+
+  --clay-shadow-row-unread:
+    0 6px 14px -4px rgba(190, 30, 30, 0.14),
+    inset 0 2px 3px rgba(255, 255, 255, 0.88),
+    inset -1px -2px 5px rgba(190, 30, 30, 0.10);
+
   --clay-shadow-pill:
     0 4px 10px -3px rgba(72, 48, 34, 0.09),
     inset 0 1.5px 2px rgba(255, 255, 255, 0.88),
     inset -1px -2px 4px rgba(164, 138, 120, 0.12);
+
+  --clay-shadow-pill-hover:
+    0 8px 16px -4px rgba(72, 48, 34, 0.13),
+    inset 0 2px 3px rgba(255, 255, 255, 0.96),
+    inset -1px -2px 5px rgba(164, 138, 120, 0.14);
+
+  --clay-shadow-badge:
+    0 3px 7px -2px rgba(72, 48, 34, 0.10),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.88),
+    inset -1px -1.5px 3px rgba(130, 106, 92, 0.12);
+
+  --clay-shadow-alert:
+    0 8px 18px -6px rgba(72, 48, 34, 0.10),
+    inset 0 2px 3px rgba(255, 255, 255, 0.88),
+    inset -1px -3px 6px rgba(146, 120, 102, 0.12);
 
   --clay-shadow-primary:
     0 10px 20px -5px rgba(185, 28, 28, 0.34),
@@ -119,6 +157,58 @@
     0 4px 10px -2px rgba(140, 18, 18, 0.22),
     inset 0 2px 5px rgba(255, 224, 224, 0.55),
     inset -2px -4px 8px rgba(102, 12, 12, 0.38);
+
+  --clay-shadow-primary-active:
+    0 4px 10px -3px rgba(185, 28, 28, 0.28),
+    inset 0 3px 6px rgba(96, 10, 10, 0.38);
+
+  --clay-shadow-danger:
+    0 6px 14px -4px rgba(153, 27, 27, 0.18),
+    inset 0 2px 3px rgba(255, 255, 255, 0.85),
+    inset -1px -3px 6px rgba(185, 28, 28, 0.14);
+
+  --clay-shadow-focus:
+    0 0 0 3px rgba(190, 30, 30, 0.16),
+    inset 1px 2px 4px rgba(146, 120, 102, 0.10);
+
+  --clay-shadow-icon-cooking:
+    0 4px 10px -3px rgba(190, 30, 30, 0.16),
+    inset 0 2px 3px rgba(255, 255, 255, 0.92),
+    inset -1px -2px 4px rgba(190, 30, 30, 0.12);
+
+  --clay-shadow-icon-cleaning:
+    0 4px 10px -3px rgba(15, 118, 110, 0.18),
+    inset 0 2px 3px rgba(255, 255, 255, 0.92),
+    inset -1px -2px 4px rgba(15, 118, 110, 0.14);
+
+  --clay-shadow-nav-active:
+    0 6px 14px -4px rgba(190, 30, 30, 0.18),
+    inset 0 2px 3px rgba(255, 255, 255, 0.92),
+    inset -1px -2px 5px rgba(190, 30, 30, 0.10);
+
+  --clay-shadow-sidebar:
+    10px 0 32px -10px rgba(72, 48, 34, 0.10),
+    inset -3px 0 8px rgba(178, 152, 134, 0.10);
+
+  --clay-shadow-topbar:
+    0 10px 24px -8px rgba(72, 48, 34, 0.12),
+    inset 0 -2px 4px rgba(178, 152, 134, 0.10);
+
+  --clay-shadow-bottom-nav:
+    0 -10px 28px -6px rgba(72, 48, 34, 0.12),
+    inset 0 2px 4px rgba(255, 255, 255, 0.94);
+
+  --clay-bg-today-cooking: linear-gradient(180deg, #fffbfa 0%, #fff6f5 100%);
+  --clay-shadow-today-cooking:
+    0 12px 24px -8px rgba(190, 30, 30, 0.16),
+    inset 0 2px 4px rgba(255, 255, 255, 0.94),
+    inset -2px -4px 10px rgba(220, 175, 175, 0.16);
+
+  --clay-bg-today-cleaning: linear-gradient(180deg, #fbfffd 0%, #f1fcf9 100%);
+  --clay-shadow-today-cleaning:
+    0 12px 24px -8px rgba(15, 118, 110, 0.16),
+    inset 0 2px 4px rgba(255, 255, 255, 0.94),
+    inset -2px -4px 10px rgba(153, 214, 204, 0.16);
 
   --clay-shadow-modal:
     0 24px 56px -12px rgba(48, 30, 20, 0.24),
@@ -142,4 +232,193 @@
   --m-out: 140ms;
   --m-press: 100ms;
   --transition-fast: 160ms var(--ease-ui);
+}
+
+:root[data-theme='dark'] {
+  /* Dark Claymorphism Palette: Warm Obsidian Slate & Luminous Crimson */
+  --color-bg-canvas: #161418;
+  --color-bg-canvas-accent: #1d1a20;
+  --color-bg-subtle: #2b2630;
+  --color-surface: #221f26;
+  --color-surface-elevated: #2a262f;
+  --color-surface-hover: #2c2832;
+  --color-surface-recessed: #131115;
+
+  --color-primary: #d63636;
+  --color-primary-bright: #e94b4b;
+  --color-primary-hover: #b82525;
+  --color-primary-text: #fca5a5;
+  --color-primary-soft: rgba(224, 62, 62, 0.17);
+  --color-primary-border: rgba(248, 113, 113, 0.28);
+
+  --color-secondary: #e94b4b;
+  --color-secondary-soft: rgba(224, 62, 62, 0.17);
+
+  --color-accent-teal: #5eead4;
+  --color-accent-teal-soft: rgba(20, 184, 166, 0.16);
+  --color-accent-teal-border: rgba(94, 234, 212, 0.26);
+
+  /* High-Contrast Dark Mode Text Hierarchy */
+  --color-text-primary: #f5f1ec;
+  --color-text-secondary: #d6cec7;
+  --color-text-muted: #a69c94;
+  --color-text-inverse: #ffffff;
+
+  /* Dark Clay Rim & Hairline Borders */
+  --color-border: rgba(255, 255, 255, 0.085);
+  --color-border-subtle: rgba(255, 255, 255, 0.09);
+  --color-border-strong: rgba(255, 255, 255, 0.18);
+  --color-rule: rgba(255, 255, 255, 0.08);
+  --color-primary-rim: rgba(255, 196, 196, 0.22);
+
+  /* Semantic Status Colors (Dark Clay Wells) */
+  --color-success-text: #86efac;
+  --color-success-bg: rgba(34, 197, 94, 0.16);
+  --color-success-border: rgba(134, 239, 172, 0.24);
+
+  --color-warning-text: #fcd34d;
+  --color-warning-bg: rgba(245, 158, 11, 0.16);
+  --color-warning-border: rgba(252, 211, 77, 0.24);
+
+  --color-danger-text: #fca5a5;
+  --color-danger-bg: rgba(239, 68, 68, 0.18);
+  --color-danger-hover-bg: rgba(239, 68, 68, 0.28);
+  --color-danger-border: rgba(252, 165, 165, 0.26);
+
+  --color-info-text: #fca5a5;
+  --color-info-bg: rgba(239, 68, 68, 0.16);
+  --color-info-border: rgba(252, 165, 165, 0.24);
+
+  /* Ambient Canvas & Browser Surfaces */
+  --canvas-ambient-image:
+    radial-gradient(circle at 12% 10%, rgba(255, 255, 255, 0.035) 0%, transparent 45%),
+    radial-gradient(circle at 88% 14%, rgba(224, 62, 62, 0.09) 0%, transparent 44%),
+    radial-gradient(circle at 82% 88%, rgba(20, 184, 166, 0.07) 0%, transparent 46%);
+  --color-selection-bg: rgba(233, 75, 75, 0.28);
+  --scrollbar-thumb: rgba(255, 255, 255, 0.18);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.30);
+  --color-backdrop: rgba(8, 7, 10, 0.68);
+
+  /* Claymorphism Sculpted Depth Layers (Dark) */
+  --clay-shadow-card:
+    0 18px 34px -10px rgba(0, 0, 0, 0.56),
+    0 6px 12px -2px rgba(0, 0, 0, 0.32),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.08),
+    inset -3px -5px 12px rgba(0, 0, 0, 0.42);
+
+  --clay-shadow-tile:
+    0 12px 24px -8px rgba(0, 0, 0, 0.52),
+    0 4px 10px -2px rgba(0, 0, 0, 0.28),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.08),
+    inset -2px -4px 10px rgba(0, 0, 0, 0.40);
+
+  --clay-shadow-tile-hover:
+    0 18px 34px -8px rgba(0, 0, 0, 0.64),
+    0 6px 14px -3px rgba(0, 0, 0, 0.36),
+    inset 0 2px 3px rgba(255, 255, 255, 0.12),
+    inset -3px -5px 12px rgba(0, 0, 0, 0.46);
+
+  --clay-shadow-well:
+    inset 2px 3px 7px rgba(0, 0, 0, 0.58),
+    inset -1px -1px 3px rgba(255, 255, 255, 0.05);
+
+  --clay-shadow-row:
+    0 6px 12px -4px rgba(0, 0, 0, 0.42),
+    inset 0 1px 2px rgba(255, 255, 255, 0.07),
+    inset -1px -2px 5px rgba(0, 0, 0, 0.34);
+
+  --clay-shadow-row-unread:
+    0 8px 16px -4px rgba(0, 0, 0, 0.46),
+    inset 0 1px 2px rgba(252, 165, 165, 0.12),
+    inset -1px -2px 5px rgba(0, 0, 0, 0.34);
+
+  --clay-shadow-pill:
+    0 6px 12px -4px rgba(0, 0, 0, 0.48),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.09),
+    inset -1px -2px 4px rgba(0, 0, 0, 0.36);
+
+  --clay-shadow-pill-hover:
+    0 10px 20px -5px rgba(0, 0, 0, 0.58),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.13),
+    inset -1px -2px 5px rgba(0, 0, 0, 0.40);
+
+  --clay-shadow-badge:
+    0 4px 10px -3px rgba(0, 0, 0, 0.42),
+    inset 0 1px 2px rgba(255, 255, 255, 0.09),
+    inset -1px -1.5px 3px rgba(0, 0, 0, 0.32);
+
+  --clay-shadow-alert:
+    0 10px 20px -6px rgba(0, 0, 0, 0.48),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.08),
+    inset -1px -3px 6px rgba(0, 0, 0, 0.34);
+
+  --clay-shadow-primary:
+    0 10px 22px -5px rgba(214, 54, 54, 0.40),
+    0 4px 10px -2px rgba(0, 0, 0, 0.34),
+    inset 0 1.5px 3px rgba(255, 196, 196, 0.32),
+    inset -2px -4px 8px rgba(84, 10, 10, 0.46);
+
+  --clay-shadow-primary-hover:
+    0 14px 28px -6px rgba(233, 75, 75, 0.48),
+    0 4px 12px -2px rgba(0, 0, 0, 0.38),
+    inset 0 2px 4px rgba(255, 210, 210, 0.40),
+    inset -2px -4px 8px rgba(84, 10, 10, 0.50);
+
+  --clay-shadow-primary-active:
+    0 4px 10px -3px rgba(0, 0, 0, 0.44),
+    inset 0 3px 6px rgba(64, 6, 6, 0.56);
+
+  --clay-shadow-danger:
+    0 6px 14px -4px rgba(0, 0, 0, 0.45),
+    inset 0 1.5px 2px rgba(252, 165, 165, 0.14),
+    inset -1px -3px 6px rgba(0, 0, 0, 0.36);
+
+  --clay-shadow-focus:
+    0 0 0 3px rgba(233, 75, 75, 0.28),
+    inset 1px 2px 4px rgba(0, 0, 0, 0.45);
+
+  --clay-shadow-icon-cooking:
+    0 6px 12px -3px rgba(0, 0, 0, 0.44),
+    inset 0 1px 2px rgba(252, 165, 165, 0.15),
+    inset -1px -2px 4px rgba(0, 0, 0, 0.36);
+
+  --clay-shadow-icon-cleaning:
+    0 6px 12px -3px rgba(0, 0, 0, 0.44),
+    inset 0 1px 2px rgba(94, 234, 212, 0.15),
+    inset -1px -2px 4px rgba(0, 0, 0, 0.36);
+
+  --clay-shadow-nav-active:
+    0 8px 16px -4px rgba(0, 0, 0, 0.44),
+    inset 0 1.5px 2px rgba(252, 165, 165, 0.16),
+    inset -1px -2px 5px rgba(0, 0, 0, 0.34);
+
+  --clay-shadow-sidebar:
+    10px 0 32px -10px rgba(0, 0, 0, 0.56),
+    inset -2px 0 6px rgba(0, 0, 0, 0.34);
+
+  --clay-shadow-topbar:
+    0 10px 24px -8px rgba(0, 0, 0, 0.52),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.28);
+
+  --clay-shadow-bottom-nav:
+    0 -10px 28px -6px rgba(0, 0, 0, 0.56),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.08);
+
+  --clay-bg-today-cooking: linear-gradient(180deg, #2b2125 0%, #241d21 100%);
+  --clay-shadow-today-cooking:
+    0 14px 26px -8px rgba(0, 0, 0, 0.55),
+    inset 0 1.5px 2px rgba(252, 165, 165, 0.12),
+    inset -2px -4px 10px rgba(0, 0, 0, 0.42);
+
+  --clay-bg-today-cleaning: linear-gradient(180deg, #1d2828 0%, #1b2223 100%);
+  --clay-shadow-today-cleaning:
+    0 14px 26px -8px rgba(0, 0, 0, 0.55),
+    inset 0 1.5px 2px rgba(94, 234, 212, 0.12),
+    inset -2px -4px 10px rgba(0, 0, 0, 0.42);
+
+  --clay-shadow-modal:
+    0 26px 58px -12px rgba(0, 0, 0, 0.72),
+    0 10px 22px -4px rgba(0, 0, 0, 0.44),
+    inset 0 2px 3px rgba(255, 255, 255, 0.09),
+    inset -4px -6px 14px rgba(0, 0, 0, 0.48);
 }

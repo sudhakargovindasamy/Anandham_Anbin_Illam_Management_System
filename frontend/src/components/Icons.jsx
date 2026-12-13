@@ -156,6 +156,26 @@ export function Icon({ name, size = 18 }) {
           <polyline points="9 6 15 12 9 18" />
         </svg>
       )
+    case 'sun':
+      return (
+        <svg {...props}>
+          <circle cx="12" cy="12" r="4.2" />
+          <line x1="12" y1="2.5" x2="12" y2="5" />
+          <line x1="12" y1="19" x2="12" y2="21.5" />
+          <line x1="4.93" y1="4.93" x2="6.7" y2="6.7" />
+          <line x1="17.3" y1="17.3" x2="19.07" y2="19.07" />
+          <line x1="2.5" y1="12" x2="5" y2="12" />
+          <line x1="19" y1="12" x2="21.5" y2="12" />
+          <line x1="4.93" y1="19.07" x2="6.7" y2="17.3" />
+          <line x1="17.3" y1="6.7" x2="19.07" y2="4.93" />
+        </svg>
+      )
+    case 'moon':
+      return (
+        <svg {...props}>
+          <path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a7.5 7.5 0 1 0 11 11z" />
+        </svg>
+      )
     default:
       return null
   }

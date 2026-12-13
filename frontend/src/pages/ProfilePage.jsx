@@ -4,7 +4,9 @@ import { Badge } from '../components/Badge'
 import { Button } from '../components/Button'
 import { Card } from '../components/Card'
 import { Icon } from '../components/Icons'
+import { ThemeToggle } from '../components/ThemeToggle'
 import { useAuth } from '../hooks/useAuth'
+import { useTheme } from '../context/ThemeContext'
 
 function ProfileLinkRow({ to, icon, title, subtitle, badge }) {
   return (
@@ -28,6 +30,7 @@ function ProfileLinkRow({ to, icon, title, subtitle, badge }) {
 
 export function ProfilePage() {
   const { user, isAdmin, unreadCount, logout } = useAuth()
+  const { isDark } = useTheme()
   const navigate = useNavigate()
 
   const handleLogout = () => {
@@ -121,6 +124,25 @@ export function ProfilePage() {
           </div>
         </Card>
       )}
+
+      <Card title="Appearance" icon={isDark ? 'moon' : 'sun'} noPadding>
+        <div className="mobile-profile-list">
+          <div className="mobile-profile-link">
+            <div className="mobile-profile-link-main">
+              <span className="mobile-profile-link-icon" aria-hidden="true">
+                <Icon name={isDark ? 'moon' : 'sun'} size={18} />
+              </span>
+              <div style={{ minWidth: 0 }}>
+                <div className="mobile-profile-link-title">Theme Mode</div>
+                <div className="mobile-profile-link-sub">
+                  {isDark ? 'Dark Claymorphism active' : 'Light Claymorphism active'}
+                </div>
+              </div>
+            </div>
+            <ThemeToggle />
+          </div>
+        </div>
+      </Card>
 
       <Card title="Account Settings" icon="lock" noPadding>
         <div className="mobile-profile-list">
