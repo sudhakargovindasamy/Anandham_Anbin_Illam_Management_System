@@ -231,6 +231,7 @@ export function DashboardPage() {
             <Link to="/profile" className="mobile-greeting-avatar-wrap" aria-label="Open profile">
               <MemberAvatar
                 name={user?.fullName || user?.username}
+                src={user?.profilePhoto}
                 tone={isAdmin ? 'cooking' : 'cleaning'}
                 size={44}
               />

@@ -7,5 +7,6 @@ public record UserProfileDto(
         Long memberId,
         String memberCode,
         String fullName,
-        String phoneNumber) {
+        String phoneNumber,
+        String profilePhoto) {
 }

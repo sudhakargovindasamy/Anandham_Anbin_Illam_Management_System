@@ -3,12 +3,15 @@ package com.anandham.foodmonitor.service;
 import com.anandham.foodmonitor.dto.ChangePasswordRequest;
 import com.anandham.foodmonitor.dto.LoginRequest;
 import com.anandham.foodmonitor.dto.LoginResponse;
+import com.anandham.foodmonitor.dto.UpdateProfilePhotoRequest;
 import com.anandham.foodmonitor.dto.UserProfileDto;
 import com.anandham.foodmonitor.entity.User;
 import com.anandham.foodmonitor.exception.BadRequestException;
 import com.anandham.foodmonitor.repository.UserRepository;
 import com.anandham.foodmonitor.security.CurrentUserService;
 import com.anandham.foodmonitor.security.JwtTokenService;
+import java.util.Base64;
+import java.util.List;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -17,6 +20,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class AuthService {
+
+    private static final int MAX_PHOTO_DATA_URI_LENGTH = 350_000;
+    private static final List<String> ALLOWED_IMAGE_PREFIXES = List.of(
+            "data:image/jpeg;base64,",
+            "data:image/png;base64,",
+            "data:image/webp;base64,");
 
     private final AuthenticationManager authenticationManager;
     private final UserRepository userRepository;
@@ -68,5 +77,47 @@ public class AuthService {
         }
         current.setPasswordHash(passwordEncoder.encode(request.newPassword()));
         userRepository.save(current);
+    }
+
+    @Transactional
+    public UserProfileDto updateProfilePhoto(UpdateProfilePhotoRequest request) {
+        User current = currentUserService.requireCurrentUser();
+        String raw = request != null ? request.profilePhoto() : null;
+        String normalized = raw == null ? null : raw.trim();
+
+        if (normalized == null || normalized.isEmpty()) {
+            current.setProfilePhoto(null);
+            return dtoMapper.toUserProfile(userRepository.save(current));
+        }
+
+        if (normalized.length() > MAX_PHOTO_DATA_URI_LENGTH) {
+            throw new BadRequestException("Profile photo is too large (max ~250 KB after compression)");
+        }
+
+        String matchedPrefix = ALLOWED_IMAGE_PREFIXES.stream()
+                .filter(normalized::startsWith)
+                .findFirst()
+                .orElseThrow(() -> new BadRequestException(
+                        "Unsupported image format. Upload a JPEG, PNG, or WebP photo."));
+
+        String base64Part = normalized.substring(matchedPrefix.length());
+        if (base64Part.isEmpty()) {
+            throw new BadRequestException("Profile photo image data is empty");
+        }
+        try {
+            Base64.getDecoder().decode(base64Part);
+        } catch (IllegalArgumentException ex) {
+            throw new BadRequestException("Profile photo contains invalid base64 image data");
+        }
+
+        current.setProfilePhoto(normalized);
+        return dtoMapper.toUserProfile(userRepository.save(current));
+    }
+
+    @Transactional
+    public UserProfileDto removeProfilePhoto() {
+        User current = currentUserService.requireCurrentUser();
+        current.setProfilePhoto(null);
+        return dtoMapper.toUserProfile(userRepository.save(current));
     }
 }

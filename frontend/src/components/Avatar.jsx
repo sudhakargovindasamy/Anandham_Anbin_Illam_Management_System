@@ -1,4 +1,12 @@
-export function MemberAvatar({ name, tone = 'neutral', size = 32 }) {
+import { useEffect, useState } from 'react'
+
+export function MemberAvatar({ name, src, tone = 'neutral', size = 32 }) {
+  const [imgFailed, setImgFailed] = useState(false)
+
+  useEffect(() => {
+    setImgFailed(false)
+  }, [src])
+
   const words = (name || '?').trim().split(/\s+/)
   const initials = words.length > 1
     ? `${words[0][0]}${words[words.length - 1][0]}`.toUpperCase()
@@ -26,6 +34,8 @@ export function MemberAvatar({ name, tone = 'neutral', size = 32 }) {
             shadow: 'var(--clay-shadow-pill)',
           }
 
+  const showImage = Boolean(src && !imgFailed)
+
   return (
     <span
       aria-hidden="true"
@@ -40,13 +50,28 @@ export function MemberAvatar({ name, tone = 'neutral', size = 32 }) {
         color: palette.color,
         border: `1.5px solid ${palette.border}`,
         boxShadow: palette.shadow,
-        fontSize: size < 30 ? '0.72rem' : '0.78rem',
+        fontSize: size < 30 ? '0.72rem' : size >= 64 ? '1.25rem' : '0.78rem',
         fontWeight: 700,
         flexShrink: 0,
         letterSpacing: '0.02em',
+        overflow: 'hidden',
       }}
     >
-      {initials}
+      {showImage ? (
+        <img
+          src={src}
+          alt=""
+          onError={() => setImgFailed(true)}
+          style={{
+            width: '100%',
+            height: '100%',
+            objectFit: 'cover',
+            display: 'block',
+          }}
+        />
+      ) : (
+        initials
+      )}
     </span>
   )
 }

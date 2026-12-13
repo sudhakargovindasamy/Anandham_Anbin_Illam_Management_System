@@ -1,8 +1,10 @@
 package com.anandham.foodmonitor.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -251,6 +253,44 @@ class AuthAndSecurityIntegrationTest {
         mockMvc.perform(get("/api/test-security/member-or-admin")
                         .header("Authorization", "Bearer " + memberToken))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void shouldUploadUpdateAndRemoveUserProfilePhotoAndRejectUnsafeFormats() throws Exception {
+        String memberToken = loginAndExtractToken("karthik", "MemberPass123!");
+        String samplePngDataUri = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
+        mockMvc.perform(put("/api/auth/me/photo")
+                        .header("Authorization", "Bearer " + memberToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "profilePhoto", "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4="))))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(put("/api/auth/me/photo")
+                        .header("Authorization", "Bearer " + memberToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("profilePhoto", samplePngDataUri))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.profilePhoto").value(samplePngDataUri));
+
+        mockMvc.perform(get("/api/auth/me")
+                        .header("Authorization", "Bearer " + memberToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.profilePhoto").value(samplePngDataUri));
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "username", "karthik",
+                                "password", "MemberPass123!"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.profilePhoto").value(samplePngDataUri));
+
+        mockMvc.perform(delete("/api/auth/me/photo")
+                        .header("Authorization", "Bearer " + memberToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.profilePhoto").isEmpty());
     }
 
     private String loginAndExtractToken(String username, String password) throws Exception {

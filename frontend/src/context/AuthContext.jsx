@@ -86,6 +86,7 @@ export function AuthProvider({ children }) {
       loading,
       unreadCount,
       setUnreadCount,
+      setUserProfile: setUser,
       refreshUnreadCount,
       refreshUser: loadSession,
       isAuthenticated: Boolean(user),

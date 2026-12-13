@@ -31,7 +31,8 @@ public class DtoMapper {
                 member != null ? member.getId() : null,
                 member != null ? member.getMemberCode() : null,
                 member != null ? member.getFullName() : user.getUsername(),
-                member != null ? member.getPhoneNumber() : null);
+                member != null ? member.getPhoneNumber() : null,
+                user.getProfilePhoto());
     }
 
     public MemberSummaryDto toMemberSummary(Member member) {

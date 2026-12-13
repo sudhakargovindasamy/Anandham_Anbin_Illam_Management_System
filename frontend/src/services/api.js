@@ -23,6 +23,15 @@ export const authApi = {
       method: 'POST',
       body: payload,
     }),
+  updateProfilePhoto: (profilePhoto) =>
+    apiRequest('/api/auth/me/photo', {
+      method: 'PUT',
+      body: { profilePhoto },
+    }),
+  removeProfilePhoto: () =>
+    apiRequest('/api/auth/me/photo', {
+      method: 'DELETE',
+    }),
 }
 
 export const dashboardApi = {

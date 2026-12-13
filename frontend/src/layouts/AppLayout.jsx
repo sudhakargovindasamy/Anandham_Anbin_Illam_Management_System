@@ -48,6 +48,7 @@ export function AppLayout() {
           badge: unreadCount > 0 ? unreadCount : null,
         },
         { to: '/history', label: 'History', icon: 'history' },
+        { to: '/profile', label: 'Profile', icon: 'user' },
         { to: '/account/password', label: 'Change Password', icon: 'lock' },
       ],
     },
@@ -117,11 +118,23 @@ export function AppLayout() {
         </nav>
 
         <div className="sidebar-footer">
-          <div className="user-summary">
+          <NavLink
+            to="/profile"
+            onClick={closeSidebar}
+            className="user-summary"
+            style={{
+              padding: '0.4rem 0.5rem',
+              margin: '-0.4rem -0.5rem 0.65rem',
+              borderRadius: 'var(--radius-md)',
+              transition: 'background-color var(--transition-fast)',
+            }}
+            title="Open profile and upload photo"
+          >
             <MemberAvatar
               name={user?.fullName || user?.username}
+              src={user?.profilePhoto}
               tone={isAdmin ? 'cooking' : 'neutral'}
-              size={34}
+              size={38}
             />
             <div style={{ minWidth: 0 }}>
               <div className="user-summary-name">{user?.fullName || user?.username}</div>
@@ -129,7 +142,7 @@ export function AppLayout() {
                 {user?.role === 'ADMIN' ? 'Hostel Admin' : `Member · ${user?.memberCode || user?.username}`}
               </div>
             </div>
-          </div>
+          </NavLink>
           <div className="stack-sm" style={{ gap: '0.5rem' }}>
             <ThemeToggle style={{ width: '100%' }} />
             <Button
