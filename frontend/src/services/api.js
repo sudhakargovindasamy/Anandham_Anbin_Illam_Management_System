@@ -17,6 +17,11 @@ export const authApi = {
       method: 'POST',
       body: credentials,
     }),
+  signupRequest: (payload) =>
+    apiRequest('/api/auth/signup-request', {
+      method: 'POST',
+      body: payload,
+    }),
   me: () => apiRequest('/api/auth/me'),
   changePassword: (payload) =>
     apiRequest('/api/auth/change-password', {
@@ -31,6 +36,18 @@ export const authApi = {
   removeProfilePhoto: () =>
     apiRequest('/api/auth/me/photo', {
       method: 'DELETE',
+    }),
+}
+
+export const signupRequestsApi = {
+  list: (status) => apiRequest(`/api/signup-requests${buildQuery({ status })}`),
+  markReviewed: (id) =>
+    apiRequest(`/api/signup-requests/${id}/reviewed`, {
+      method: 'PATCH',
+    }),
+  dismiss: (id) =>
+    apiRequest(`/api/signup-requests/${id}/dismiss`, {
+      method: 'PATCH',
     }),
 }
 

@@ -57,11 +57,11 @@ public class SecurityConfig {
                         .accessDeniedHandler(accessDeniedHandler))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/signup-request").permitAll()
                         .requestMatchers("/error", "/actuator/health").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers("/actuator/**").hasRole("ADMIN")
-                        .requestMatchers("/api/members/**").hasRole("ADMIN")
+                        .requestMatchers("/api/members/**", "/api/signup-requests/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST,
                                 "/api/cooking-assignments/generate",
                                 "/api/cleaning-assignments/generate",

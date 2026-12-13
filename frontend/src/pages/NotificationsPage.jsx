@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Alert } from '../components/Alert'
+import { MemberAvatar } from '../components/Avatar'
 import { Badge } from '../components/Badge'
 import { Button } from '../components/Button'
 import { Card } from '../components/Card'
@@ -8,7 +10,7 @@ import { InputField, SelectField } from '../components/FormFields'
 import { LoadingSpinner } from '../components/LoadingSpinner'
 import { DataTable } from '../components/Table'
 import { useAuth } from '../hooks/useAuth'
-import { notificationsApi } from '../services/api'
+import { notificationsApi, signupRequestsApi } from '../services/api'
 import { formatApiError } from '../services/apiClient'
 import { addDaysIso, formatDisplayDate, formatTimestamp, todayIsoDate } from '../utils/date'
 
@@ -29,6 +31,7 @@ export function NotificationsPage() {
   const { user, isAdmin, setUnreadCount } = useAuth()
   const [myNotifications, setMyNotifications] = useState([])
   const [logs, setLogs] = useState([])
+  const [pendingSignupRequests, setPendingSignupRequests] = useState([])
   const [channelFilter, setChannelFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [typeFilter, setTypeFilter] = useState('')
@@ -42,7 +45,7 @@ export function NotificationsPage() {
     setLoading(true)
     setError('')
     try {
-      const [myData, logData] = await Promise.all([
+      const [myData, logData, signupData] = await Promise.all([
         user?.memberId ? notificationsApi.my() : Promise.resolve({ unreadCount: 0, notifications: [] }),
         isAdmin
           ? notificationsApi.logs({
@@ -51,11 +54,13 @@ export function NotificationsPage() {
               type: typeFilter || undefined,
             })
           : Promise.resolve([]),
+        isAdmin ? signupRequestsApi.list('PENDING').catch(() => []) : Promise.resolve([]),
       ])
       setMyNotifications(myData?.notifications || [])
       setUnreadCount(myData?.unreadCount || 0)
       if (isAdmin) {
         setLogs(logData || [])
+        setPendingSignupRequests(signupData || [])
       }
     } catch (err) {
       setError(formatApiError(err, 'Failed to load notifications'))
@@ -75,6 +80,17 @@ export function NotificationsPage() {
       await loadNotifications()
     } catch (err) {
       setError(err.message || 'Unable to mark notification as read')
+    }
+  }
+
+  const handleDismissSignupRequest = async (req) => {
+    setError('')
+    try {
+      await signupRequestsApi.dismiss(req.id)
+      setFeedback(`Dismissed sign-up request from ${req.fullName}.`)
+      await loadNotifications()
+    } catch (err) {
+      setError(formatApiError(err, 'Unable to dismiss sign-up request'))
     }
   }
 
@@ -162,6 +178,39 @@ export function NotificationsPage() {
 
       {isAdmin && (
         <>
+          {pendingSignupRequests.length > 0 && (
+            <Card
+              title="New Sign-Up Requests"
+              subtitle="Requested from the login page by unregistered members"
+              icon="members"
+              actions={<Badge tone="warning">{pendingSignupRequests.length} Pending</Badge>}
+            >
+              <div className="stack-sm">
+                {pendingSignupRequests.map((req) => (
+                  <div key={req.id} className="duty-person-row duty-person-row-unread">
+                    <div className="duty-person-main">
+                      <MemberAvatar name={req.fullName} tone="cooking" size={34} />
+                      <div>
+                        <div style={{ fontWeight: 600 }}>{req.fullName}</div>
+                        <div className="mono" style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)' }}>
+                          ID: {req.memberCode} · Phone: {req.phoneNumber} · {formatTimestamp(req.createdAt)}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="row-wrap" style={{ gap: '0.5rem' }}>
+                      <Link to="/members" className="btn btn-primary btn-sm">
+                        Review in Members
+                      </Link>
+                      <Button variant="secondary" size="sm" onClick={() => handleDismissSignupRequest(req)}>
+                        Dismiss
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          )}
+
           <Card title="Dispatch Upcoming Duty Reminders" icon="calendar">
             <form className="row-wrap" style={{ alignItems: 'end' }} onSubmit={handleDispatchReminders}>
               <InputField

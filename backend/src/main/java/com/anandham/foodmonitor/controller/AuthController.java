@@ -1,14 +1,18 @@
 package com.anandham.foodmonitor.controller;
 
 import com.anandham.foodmonitor.dto.ChangePasswordRequest;
+import com.anandham.foodmonitor.dto.CreateSignupRequest;
 import com.anandham.foodmonitor.dto.LoginRequest;
 import com.anandham.foodmonitor.dto.LoginResponse;
+import com.anandham.foodmonitor.dto.SignupRequestDto;
 import com.anandham.foodmonitor.dto.UpdateProfilePhotoRequest;
 import com.anandham.foodmonitor.dto.UserProfileDto;
 import com.anandham.foodmonitor.service.AuthService;
+import com.anandham.foodmonitor.service.SignupRequestService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,15 +28,25 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService authService;
+    private final SignupRequestService signupRequestService;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, SignupRequestService signupRequestService) {
         this.authService = authService;
+        this.signupRequestService = signupRequestService;
     }
 
     @PostMapping("/login")
     @Operation(summary = "Authenticate user and issue JWT bearer token")
     public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
         return ResponseEntity.ok(authService.login(request));
+    }
+
+    @PostMapping("/signup-request")
+    @Operation(summary = "Submit a member sign-up request for admin approval")
+    public ResponseEntity<SignupRequestDto> submitSignupRequest(
+            @Valid @RequestBody CreateSignupRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(signupRequestService.submitRequest(request));
     }
 
     @GetMapping("/me")

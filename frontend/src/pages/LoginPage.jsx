@@ -4,14 +4,16 @@ import { BrandClocheMark } from '../components/FoodIllustrations'
 import { Icon } from '../components/Icons'
 import { useTheme } from '../context/ThemeContext'
 import { useAuth } from '../hooks/useAuth'
+import { authApi } from '../services/api'
 import { formatApiError } from '../services/apiClient'
 import '../styles/login-porcelain.css'
 
 const DIAL_DETENTS = [0, 1, 2, 3, 4, 5, 6, 7]
+const PHONE_REGEX = /^\+?[0-9][0-9\s-]{7,19}$/
 
 export function LoginPage() {
   const { isAuthenticated, login } = useAuth()
-  const { theme, setTheme } = useTheme()
+  const { isDark, toggleTheme } = useTheme()
   const navigate = useNavigate()
   const location = useLocation()
   const redirectTo = location.state?.from?.pathname || '/'
@@ -19,10 +21,17 @@ export function LoginPage() {
   const stageRef = useRef(null)
   const slabRef = useRef(null)
 
+  const [mode, setMode] = useState('signin')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
+
+  const [fullName, setFullName] = useState('')
+  const [phoneNumber, setPhoneNumber] = useState('')
+  const [memberCode, setMemberCode] = useState('')
+
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
+  const [successMsg, setSuccessMsg] = useState('')
 
   useEffect(() => {
     if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -55,13 +64,66 @@ export function LoginPage() {
     return <Navigate to={redirectTo} replace />
   }
 
+  const switchMode = (nextMode) => {
+    setMode(nextMode)
+    setError('')
+    setSuccessMsg('')
+  }
+
+  const isSignUp = mode === 'signup'
+
   const userReady = username.trim().length >= 2
   const passwordReady = password.length >= 4
-  const litDetents = (userReady ? 4 : 0) + (passwordReady ? 4 : 0)
+
+  const nameReady = fullName.trim().length >= 2
+  const phoneReady = PHONE_REGEX.test(phoneNumber.trim())
+  const idReady = memberCode.trim().length >= 2
+
+  const litDetents = isSignUp
+    ? (nameReady ? 3 : 0) + (phoneReady ? 3 : 0) + (idReady ? 2 : 0)
+    : (userReady ? 4 : 0) + (passwordReady ? 4 : 0)
 
   const handleSubmit = async (event) => {
     event.preventDefault()
     setError('')
+    setSuccessMsg('')
+
+    if (isSignUp) {
+      const trimmedName = fullName.trim()
+      const trimmedPhone = phoneNumber.trim()
+      const trimmedId = memberCode.trim()
+
+      if (trimmedName.length < 2) {
+        setError('Please enter your full name.')
+        return
+      }
+      if (!PHONE_REGEX.test(trimmedPhone)) {
+        setError('Please enter a valid phone number (8-20 characters).')
+        return
+      }
+      if (!trimmedId) {
+        setError('Please enter your member ID.')
+        return
+      }
+
+      setSubmitting(true)
+      try {
+        await authApi.signupRequest({
+          fullName: trimmedName,
+          phoneNumber: trimmedPhone,
+          memberCode: trimmedId,
+        })
+        setFullName('')
+        setPhoneNumber('')
+        setMemberCode('')
+        setSuccessMsg('Request sent to the admin. You can sign in once your account is approved.')
+      } catch (err) {
+        setError(formatApiError(err, 'Unable to submit registration request'))
+      } finally {
+        setSubmitting(false)
+      }
+      return
+    }
 
     const trimmedUsername = username.trim()
     if (!trimmedUsername) {
@@ -86,35 +148,45 @@ export function LoginPage() {
 
   return (
     <div className="porcelain-stage" ref={stageRef}>
-      <section className="porcelain-slab" ref={slabRef} aria-label="Sign in">
+      <section className="porcelain-slab" ref={slabRef} aria-label="Authentication">
         <div className="porcelain-slab-top">
           <div className="porcelain-wordmark">
             <span className="porcelain-pip" aria-hidden="true" />
             <span>ANANDHAM</span>
           </div>
 
-          <div
-            className="porcelain-groove"
-            data-theme-mode={theme}
-            role="group"
-            aria-label="Theme mode"
-          >
-            <span className="porcelain-groove-thumb" aria-hidden="true" />
+          <div className="porcelain-top-controls">
+            <div
+              className="porcelain-groove"
+              data-mode={mode}
+              role="group"
+              aria-label="Authentication mode"
+            >
+              <span className="porcelain-groove-thumb" aria-hidden="true" />
+              <button
+                type="button"
+                aria-pressed={!isSignUp}
+                onClick={() => switchMode('signin')}
+              >
+                Sign In
+              </button>
+              <button
+                type="button"
+                aria-pressed={isSignUp}
+                onClick={() => switchMode('signup')}
+              >
+                Sign Up
+              </button>
+            </div>
+
             <button
               type="button"
-              aria-pressed={theme === 'light'}
-              onClick={() => setTheme('light')}
+              className="porcelain-theme-btn"
+              onClick={toggleTheme}
+              aria-label={isDark ? 'Switch to Light Mode' : 'Switch to Night Mode'}
+              title={isDark ? 'Light Mode' : 'Night Mode'}
             >
-              <Icon name="sun" size={12} />
-              <span>Light</span>
-            </button>
-            <button
-              type="button"
-              aria-pressed={theme === 'dark'}
-              onClick={() => setTheme('dark')}
-            >
-              <Icon name="moon" size={12} />
-              <span>Dark</span>
+              <Icon name={isDark ? 'sun' : 'moon'} size={15} />
             </button>
           </div>
         </div>
@@ -139,45 +211,108 @@ export function LoginPage() {
           </div>
         </div>
 
-        <h1 className="porcelain-heading">Welcome back.</h1>
+        <h1 className="porcelain-heading">
+          {isSignUp ? 'Request access.' : 'Welcome back.'}
+        </h1>
         <p className="porcelain-sub">
-          Sign in to Anandham Night Food Monitor.
+          {isSignUp
+            ? 'Enter your name, phone number, and ID to notify the admin.'
+            : 'Enter your username and password to sign in.'}
         </p>
 
         <form onSubmit={handleSubmit} noValidate>
-          <label className="porcelain-label" htmlFor="login-username">
-            Username
-          </label>
-          <div className="porcelain-well">
-            <input
-              id="login-username"
-              name="username"
-              type="text"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              autoComplete="username"
-              placeholder="Enter your username"
-              aria-describedby="login-status-msg"
-              required
-            />
-          </div>
+          {isSignUp ? (
+            <>
+              <label className="porcelain-label" htmlFor="signup-fullname">
+                Full Name
+              </label>
+              <div className="porcelain-well">
+                <input
+                  id="signup-fullname"
+                  name="fullName"
+                  type="text"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  autoComplete="name"
+                  placeholder="Enter your full name"
+                  maxLength={120}
+                  aria-describedby="login-status-msg"
+                  required
+                />
+              </div>
 
-          <label className="porcelain-label" htmlFor="login-password">
-            Password
-          </label>
-          <div className="porcelain-well">
-            <input
-              id="login-password"
-              name="password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete="current-password"
-              placeholder="Enter your password"
-              aria-describedby="login-status-msg"
-              required
-            />
-          </div>
+              <label className="porcelain-label" htmlFor="signup-phone">
+                Phone Number
+              </label>
+              <div className="porcelain-well">
+                <input
+                  id="signup-phone"
+                  name="phoneNumber"
+                  type="tel"
+                  value={phoneNumber}
+                  onChange={(e) => setPhoneNumber(e.target.value)}
+                  autoComplete="tel"
+                  placeholder="e.g., 9876543210"
+                  maxLength={20}
+                  aria-describedby="login-status-msg"
+                  required
+                />
+              </div>
+
+              <label className="porcelain-label" htmlFor="signup-member-id">
+                Member ID
+              </label>
+              <div className="porcelain-well">
+                <input
+                  id="signup-member-id"
+                  name="memberCode"
+                  type="text"
+                  value={memberCode}
+                  onChange={(e) => setMemberCode(e.target.value)}
+                  placeholder="e.g., ANF-012"
+                  maxLength={30}
+                  aria-describedby="login-status-msg"
+                  required
+                />
+              </div>
+            </>
+          ) : (
+            <>
+              <label className="porcelain-label" htmlFor="login-username">
+                Username
+              </label>
+              <div className="porcelain-well">
+                <input
+                  id="login-username"
+                  name="username"
+                  type="text"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  autoComplete="username"
+                  placeholder="Enter your username"
+                  aria-describedby="login-status-msg"
+                  required
+                />
+              </div>
+
+              <label className="porcelain-label" htmlFor="login-password">
+                Password
+              </label>
+              <div className="porcelain-well">
+                <input
+                  id="login-password"
+                  name="password"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="current-password"
+                  placeholder="Enter your password"
+                  aria-describedby="login-status-msg"
+                  required
+                />
+              </div>
+            </>
+          )}
 
           <p
             id="login-status-msg"
@@ -185,15 +320,31 @@ export function LoginPage() {
             role={error ? 'alert' : 'status'}
             aria-live="polite"
           >
-            {error || (litDetents === 8 ? 'Credentials ready to unlock.' : '')}
+            {error ||
+              successMsg ||
+              (litDetents === 8
+                ? isSignUp
+                  ? 'Ready to send request to admin.'
+                  : 'Credentials ready to unlock.'
+                : '')}
           </p>
 
           <button type="submit" className="porcelain-submit" disabled={submitting}>
-            {submitting ? 'Signing in...' : 'Sign In'}
+            {submitting
+              ? isSignUp
+                ? 'Sending Request...'
+                : 'Signing in...'
+              : isSignUp
+                ? 'Request'
+                : 'Sign In'}
           </button>
         </form>
 
-        <p className="porcelain-foot">Hostel cooking, cleaning, and daily night meal tracker</p>
+        <p className="porcelain-foot">
+          {isSignUp
+            ? 'Not registered yet? Your request goes directly to the hostel admin.'
+            : 'Hostel cooking, cleaning, and daily night meal tracker'}
+        </p>
       </section>
     </div>
   )

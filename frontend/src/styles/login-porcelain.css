@@ -92,10 +92,43 @@
 
 .porcelain-slab-top {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   margin-bottom: 20px;
+}
+
+.porcelain-top-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.porcelain-theme-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  border: 1px solid var(--porcelain-slab-border);
+  background: var(--porcelain-cap-bg);
+  color: var(--porcelain-ink-muted);
+  cursor: pointer;
+  box-shadow:
+    2px 2px 6px var(--porcelain-shadow-dark),
+    -1px -1px 4px var(--porcelain-shadow-light);
+  transition: color 150ms ease, transform 110ms ease;
+}
+
+.porcelain-theme-btn:hover {
+  color: var(--porcelain-ink);
+}
+
+.porcelain-theme-btn:active {
+  transform: scale(0.94);
+  box-shadow: inset 2px 2px 5px var(--porcelain-well-dark);
 }
 
 .porcelain-wordmark {
@@ -145,7 +178,7 @@
   transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.porcelain-groove[data-theme-mode='dark'] .porcelain-groove-thumb {
+.porcelain-groove[data-mode='signup'] .porcelain-groove-thumb {
   transform: translateX(100%);
 }
 

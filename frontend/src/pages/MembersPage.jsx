@@ -9,12 +9,14 @@ import { InputField, SelectField } from '../components/FormFields'
 import { LoadingSpinner } from '../components/LoadingSpinner'
 import { Modal } from '../components/Modal'
 import { DataTable } from '../components/Table'
-import { membersApi } from '../services/api'
+import { membersApi, signupRequestsApi } from '../services/api'
 import { formatApiError } from '../services/apiClient'
-import { formatDisplayDate, todayIsoDate } from '../utils/date'
+import { formatDisplayDate, formatTimestamp, todayIsoDate } from '../utils/date'
 
 export function MembersPage() {
   const [membersPage, setMembersPage] = useState(null)
+  const [pendingRequests, setPendingRequests] = useState([])
+  const [activeSignupRequestId, setActiveSignupRequestId] = useState(null)
   const [statusFilter, setStatusFilter] = useState('')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(0)
@@ -45,13 +47,17 @@ export function MembersPage() {
     setLoading(true)
     setError('')
     try {
-      const data = await membersApi.list({
-        status: statusFilter || undefined,
-        search: search.trim() || undefined,
-        page,
-        size: 12,
-      })
+      const [data, reqs] = await Promise.all([
+        membersApi.list({
+          status: statusFilter || undefined,
+          search: search.trim() || undefined,
+          page,
+          size: 12,
+        }),
+        signupRequestsApi.list('PENDING').catch(() => []),
+      ])
       setMembersPage(data)
+      setPendingRequests(reqs || [])
     } catch (err) {
       setError(err.message || 'Failed to load members')
     } finally {
@@ -64,6 +70,7 @@ export function MembersPage() {
   }, [loadMembers])
 
   const openCreateModal = () => {
+    setActiveSignupRequestId(null)
     setFormData({
       memberCode: '',
       fullName: '',
@@ -76,6 +83,34 @@ export function MembersPage() {
     setFormError('')
     setFieldErrors({})
     setCreateOpen(true)
+  }
+
+  const openCreateFromRequest = (req) => {
+    setActiveSignupRequestId(req.id)
+    setFormData({
+      memberCode: req.memberCode || '',
+      fullName: req.fullName || '',
+      phoneNumber: req.phoneNumber || '',
+      registrationDate: todayIsoDate(),
+      createLogin: true,
+      username: (req.memberCode || '').toLowerCase().replace(/[^a-z0-9._-]/g, ''),
+      initialPassword: '',
+    })
+    setFormError('')
+    setFieldErrors({})
+    setCreateOpen(true)
+  }
+
+  const handleDismissRequest = async (req) => {
+    setError('')
+    setFeedback('')
+    try {
+      await signupRequestsApi.dismiss(req.id)
+      setFeedback(`Dismissed sign-up request from ${req.fullName}.`)
+      await loadMembers()
+    } catch (err) {
+      setError(formatApiError(err, 'Unable to dismiss sign-up request'))
+    }
   }
 
   const openEditModal = (member) => {
@@ -137,6 +172,10 @@ export function MembersPage() {
         username: formData.createLogin ? formData.username.trim() : null,
         initialPassword: formData.createLogin ? formData.initialPassword : null,
       })
+      if (activeSignupRequestId) {
+        await signupRequestsApi.markReviewed(activeSignupRequestId).catch(() => {})
+        setActiveSignupRequestId(null)
+      }
       setCreateOpen(false)
       setFeedback(`Registered member ${formData.fullName.trim()}.`)
       await loadMembers()
@@ -206,6 +245,39 @@ export function MembersPage() {
       <Alert tone="success" onDismiss={() => setFeedback('')}>
         {feedback}
       </Alert>
+
+      {pendingRequests.length > 0 && (
+        <Card
+          title="Pending Sign-Up Requests"
+          subtitle="Submitted by unregistered members from the login page"
+          icon="bell"
+          actions={<Badge tone="warning">{pendingRequests.length} Pending</Badge>}
+        >
+          <div className="stack-sm">
+            {pendingRequests.map((req) => (
+              <div key={req.id} className="duty-person-row duty-person-row-unread">
+                <div className="duty-person-main">
+                  <MemberAvatar name={req.fullName} tone="cooking" size={34} />
+                  <div>
+                    <div style={{ fontWeight: 600 }}>{req.fullName}</div>
+                    <div className="mono" style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)' }}>
+                      ID: {req.memberCode} · Phone: {req.phoneNumber} · {formatTimestamp(req.createdAt)}
+                    </div>
+                  </div>
+                </div>
+                <div className="row-wrap" style={{ gap: '0.5rem' }}>
+                  <Button size="sm" onClick={() => openCreateFromRequest(req)}>
+                    + Register Member
+                  </Button>
+                  <Button variant="secondary" size="sm" onClick={() => handleDismissRequest(req)}>
+                    Dismiss
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
 
       <Card>
         <div className="row-wrap" style={{ alignItems: 'end' }}>

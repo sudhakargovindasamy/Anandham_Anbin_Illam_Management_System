@@ -3,6 +3,7 @@ package com.anandham.foodmonitor.security;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -15,6 +16,7 @@ import com.anandham.foodmonitor.entity.RoleName;
 import com.anandham.foodmonitor.entity.User;
 import com.anandham.foodmonitor.repository.MemberRepository;
 import com.anandham.foodmonitor.repository.RoleRepository;
+import com.anandham.foodmonitor.repository.SignupRequestRepository;
 import com.anandham.foodmonitor.repository.UserRepository;
 import java.time.LocalDate;
 import java.util.Map;
@@ -59,6 +61,9 @@ class AuthAndSecurityIntegrationTest {
     private UserRepository userRepository;
 
     @Autowired
+    private SignupRequestRepository signupRequestRepository;
+
+    @Autowired
     private PasswordEncoder passwordEncoder;
 
     private Member activeMember;
@@ -88,6 +93,7 @@ class AuthAndSecurityIntegrationTest {
 
     @AfterEach
     void tearDown() {
+        signupRequestRepository.deleteAll();
         userRepository.findByUsernameIgnoreCase("karthik").ifPresent(userRepository::delete);
         memberRepository.findByMemberCodeIgnoreCase("ANF-SEC-01").ifPresent(memberRepository::delete);
     }
@@ -291,6 +297,71 @@ class AuthAndSecurityIntegrationTest {
                         .header("Authorization", "Bearer " + memberToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.profilePhoto").isEmpty());
+    }
+
+    @Test
+    void shouldAllowPublicSignupRequestValidateFieldsAndExposeOnlyToAdmin() throws Exception {
+        // Validation error for missing / invalid fields
+        mockMvc.perform(post("/api/auth/signup-request")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "fullName", "",
+                                "phoneNumber", "12",
+                                "memberCode", ""))))
+                .andExpect(status().isBadRequest());
+
+        // Existing registered member ID rejected -> 409 Conflict
+        mockMvc.perform(post("/api/auth/signup-request")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "fullName", "Karthik Duplicate",
+                                "phoneNumber", "9999988888",
+                                "memberCode", "ANF-SEC-01"))))
+                .andExpect(status().isConflict());
+
+        // Public sign-up request succeeds without auth -> 201 Created
+        MvcResult createRes = mockMvc.perform(post("/api/auth/signup-request")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "fullName", "Praveen Kumar",
+                                "phoneNumber", "98765 11223",
+                                "memberCode", "ANF-REQ-99"))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.fullName").value("Praveen Kumar"))
+                .andExpect(jsonPath("$.phoneNumber").value("9876511223"))
+                .andExpect(jsonPath("$.memberCode").value("ANF-REQ-99"))
+                .andExpect(jsonPath("$.status").value("PENDING"))
+                .andReturn();
+
+        long requestId = objectMapper.readTree(createRes.getResponse().getContentAsString()).get("id").asLong();
+
+        // Duplicate pending request rejected -> 409 Conflict
+        mockMvc.perform(post("/api/auth/signup-request")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "fullName", "Praveen Kumar",
+                                "phoneNumber", "9876511223",
+                                "memberCode", "anf-req-99"))))
+                .andExpect(status().isConflict());
+
+        // Ordinary member cannot list or review sign-up requests
+        String memberToken = loginAndExtractToken("karthik", "MemberPass123!");
+        mockMvc.perform(get("/api/signup-requests")
+                        .header("Authorization", "Bearer " + memberToken))
+                .andExpect(status().isForbidden());
+
+        // Admin views pending request and marks reviewed
+        String adminToken = loginAndExtractToken("testadmin", "TestAdminPassword123!");
+        mockMvc.perform(get("/api/signup-requests?status=PENDING")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].memberCode").value("ANF-REQ-99"));
+
+        mockMvc.perform(patch("/api/signup-requests/{id}/reviewed", requestId)
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REVIEWED"));
     }
 
     private String loginAndExtractToken(String username, String password) throws Exception {

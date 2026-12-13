@@ -13,7 +13,7 @@ import { KpiStrip } from '../components/StatCard'
 import { DataTable } from '../components/Table'
 import { assignmentStatusBadge } from '../components/ScheduleActionModals'
 import { useAuth } from '../hooks/useAuth'
-import { cleaningApi, cookingApi, dashboardApi, foodApi, notificationsApi } from '../services/api'
+import { cleaningApi, cookingApi, dashboardApi, foodApi, notificationsApi, signupRequestsApi } from '../services/api'
 import { formatApiError } from '../services/apiClient'
 import { addDaysIso, formatDisplayDate, todayIsoDate } from '../utils/date'
 
@@ -24,6 +24,7 @@ export function DashboardPage() {
   const [myCleaning, setMyCleaning] = useState([])
   const [completeFoodDates, setCompleteFoodDates] = useState(() => new Set())
   const [recentAlerts, setRecentAlerts] = useState([])
+  const [pendingSignupCount, setPendingSignupCount] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [actionBusy, setActionBusy] = useState(false)
@@ -32,7 +33,7 @@ export function DashboardPage() {
   const loadDashboard = useCallback(async () => {
     setError('')
     try {
-      const [summaryData, cookList, cleanList, foodList, notifData] = await Promise.all([
+      const [summaryData, cookList, cleanList, foodList, notifData, signupReqs] = await Promise.all([
         dashboardApi.getSummary(),
         isMember ? cookingApi.my() : Promise.resolve([]),
         isMember ? cleaningApi.my() : Promise.resolve([]),
@@ -40,6 +41,7 @@ export function DashboardPage() {
           ? foodApi.list({ from: addDaysIso(todayIsoDate(), -7), to: addDaysIso(todayIsoDate(), 60) }).catch(() => [])
           : Promise.resolve([]),
         user?.memberId ? notificationsApi.my().catch(() => null) : Promise.resolve(null),
+        isAdmin ? signupRequestsApi.list('PENDING').catch(() => []) : Promise.resolve([]),
       ])
       setSummary(summaryData)
       setMyCooking(cookList || [])
@@ -60,12 +62,15 @@ export function DashboardPage() {
         setRecentAlerts(notifData.notifications || [])
         setUnreadCount(notifData.unreadCount || 0)
       }
+      if (isAdmin) {
+        setPendingSignupCount((signupReqs || []).length)
+      }
     } catch (err) {
       setError(formatApiError(err, 'Failed to load dashboard summary'))
     } finally {
       setLoading(false)
     }
-  }, [isMember, user?.memberId, setUnreadCount])
+  }, [isAdmin, isMember, user?.memberId, setUnreadCount])
 
   useEffect(() => {
     loadDashboard()
@@ -286,6 +291,17 @@ export function DashboardPage() {
         <Alert tone="error" onDismiss={() => setError('')}>
           {error}
         </Alert>
+
+        {isAdmin && pendingSignupCount > 0 && (
+          <Alert tone="info">
+            <span>
+              {pendingSignupCount} pending sign-up request{pendingSignupCount > 1 ? 's' : ''} from the login page.{' '}
+              <Link to="/members" style={{ fontWeight: 700, textDecoration: 'underline' }}>
+                Review in Members
+              </Link>
+            </span>
+          </Alert>
+        )}
 
         {showingTomorrow && (
           <Alert tone="info">
@@ -640,12 +656,22 @@ export function DashboardPage() {
           <Link
             to="/notifications"
             className="btn btn-secondary"
-            aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : 'Notifications'}
+            aria-label={
+              (isAdmin ? pendingSignupCount : unreadCount) > 0
+                ? `Notifications (${isAdmin ? pendingSignupCount : unreadCount} pending)`
+                : 'Notifications'
+            }
             title="Notifications"
           >
             <Icon name="bell" size={17} />
-            {unreadCount > 0 && (
-              <Badge tone="warning">{unreadCount > 99 ? '99+' : unreadCount}</Badge>
+            {(isAdmin ? pendingSignupCount : unreadCount) > 0 && (
+              <Badge tone="warning">
+                {(isAdmin ? pendingSignupCount : unreadCount) > 99
+                  ? '99+'
+                  : isAdmin
+                    ? pendingSignupCount
+                    : unreadCount}
+              </Badge>
             )}
           </Link>
           <Button variant="secondary" onClick={() => setMealModalOpen(true)}>
@@ -663,6 +689,17 @@ export function DashboardPage() {
       <Alert tone="error" onDismiss={() => setError('')}>
         {error}
       </Alert>
+
+      {isAdmin && pendingSignupCount > 0 && (
+        <Alert tone="info">
+          <span>
+            {pendingSignupCount} pending sign-up request{pendingSignupCount > 1 ? 's' : ''} from the login page.{' '}
+            <Link to="/members" style={{ fontWeight: 700, textDecoration: 'underline' }}>
+              Review in Members
+            </Link>
+          </span>
+        </Alert>
+      )}
 
       {showingTomorrow && (
         <Alert tone="info">
