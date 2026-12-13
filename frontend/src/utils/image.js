@@ -14,10 +14,10 @@ export async function compressAvatarImage(file, outputSize = 256) {
   if (!file) {
     throw new Error('Please choose an image file first')
   }
-  if (!file.type || !file.type.startsWith('image/')) {
+  if (file.type && !file.type.startsWith('image/')) {
     throw new Error('Please select a valid photo (JPG, PNG, or WebP)')
   }
-  if (file.type === 'image/svg+xml') {
+  if (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name || '')) {
     throw new Error('SVG files are not supported. Please choose a JPG, PNG, or WebP photo')
   }
   if (file.size > MAX_RAW_FILE_BYTES) {
