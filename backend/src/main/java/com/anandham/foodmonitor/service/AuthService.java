@@ -5,6 +5,7 @@ import com.anandham.foodmonitor.dto.LoginRequest;
 import com.anandham.foodmonitor.dto.LoginResponse;
 import com.anandham.foodmonitor.dto.UpdateProfilePhotoRequest;
 import com.anandham.foodmonitor.dto.UserProfileDto;
+import com.anandham.foodmonitor.entity.MemberStatus;
 import com.anandham.foodmonitor.entity.User;
 import com.anandham.foodmonitor.exception.BadRequestException;
 import com.anandham.foodmonitor.repository.UserRepository;
@@ -13,8 +14,8 @@ import com.anandham.foodmonitor.security.JwtTokenService;
 import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
-import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,7 +30,6 @@ public class AuthService {
             "data:image/png;base64,",
             "data:image/webp;base64,");
 
-    private final AuthenticationManager authenticationManager;
     private final UserRepository userRepository;
     private final JwtTokenService jwtTokenService;
     private final CurrentUserService currentUserService;
@@ -37,13 +37,11 @@ public class AuthService {
     private final DtoMapper dtoMapper;
 
     public AuthService(
-            AuthenticationManager authenticationManager,
             UserRepository userRepository,
             JwtTokenService jwtTokenService,
             CurrentUserService currentUserService,
             PasswordEncoder passwordEncoder,
             DtoMapper dtoMapper) {
-        this.authenticationManager = authenticationManager;
         this.userRepository = userRepository;
         this.jwtTokenService = jwtTokenService;
         this.currentUserService = currentUserService;
@@ -53,11 +51,17 @@ public class AuthService {
 
     @Transactional(readOnly = true)
     public LoginResponse login(LoginRequest request) {
-        authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(request.username().trim(), request.password()));
-
         User user = userRepository.findByUsernameIgnoreCase(request.username().trim())
-                .orElseThrow(() -> new BadRequestException("Invalid credentials"));
+                .orElseThrow(() -> new BadCredentialsException("Invalid username or password"));
+
+        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+            throw new BadCredentialsException("Invalid username or password");
+        }
+
+        boolean memberActive = user.getMember() == null || user.getMember().getStatus() == MemberStatus.ACTIVE;
+        if (!user.isEnabled() || !memberActive) {
+            throw new DisabledException("Account is disabled");
+        }
 
         String token = jwtTokenService.generateToken(user);
         return new LoginResponse(token, "Bearer", jwtTokenService.getExpirationSeconds(), dtoMapper.toUserProfile(user));

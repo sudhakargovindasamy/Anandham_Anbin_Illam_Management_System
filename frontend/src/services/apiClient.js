@@ -1,6 +1,13 @@
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080').replace(/\/+$/, '')
 
 const TOKEN_STORAGE_KEY = 'anandham_auth_token'
+let warmupTriggered = false
+
+export function warmUpBackend() {
+  if (warmupTriggered || typeof fetch === 'undefined') return
+  warmupTriggered = true
+  fetch(`${API_BASE_URL}/actuator/health`, { method: 'GET', mode: 'cors' }).catch(() => {})
+}
 
 export function getStoredToken() {
   return localStorage.getItem(TOKEN_STORAGE_KEY)

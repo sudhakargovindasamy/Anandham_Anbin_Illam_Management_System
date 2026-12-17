@@ -5,7 +5,7 @@ import { Icon } from '../components/Icons'
 import { useTheme } from '../context/ThemeContext'
 import { useAuth } from '../hooks/useAuth'
 import { authApi } from '../services/api'
-import { formatApiError } from '../services/apiClient'
+import { formatApiError, warmUpBackend } from '../services/apiClient'
 import '../styles/login-porcelain.css'
 
 const DIAL_DETENTS = [0, 1, 2, 3, 4, 5, 6, 7]
@@ -33,16 +33,11 @@ export function LoginPage() {
   const [error, setError] = useState('')
   const [successMsg, setSuccessMsg] = useState('')
 
-  const [introPhase, setIntroPhase] = useState(() => {
-    if (
-      typeof window !== 'undefined' &&
-      window.matchMedia &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    ) {
-      return 'done'
-    }
-    return 'playing'
-  })
+  const [introPhase, setIntroPhase] = useState('done')
+
+  useEffect(() => {
+    warmUpBackend()
+  }, [])
 
   const skipIntro = useCallback(() => {
     setIntroPhase('done')

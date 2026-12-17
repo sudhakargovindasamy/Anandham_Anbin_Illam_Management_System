@@ -34,9 +34,12 @@ export function AuthProvider({ children }) {
     try {
       const profile = await authApi.me()
       setUser(profile)
+      setLoading(false)
       if (profile?.memberId) {
-        const notifData = await notificationsApi.my().catch(() => null)
-        setUnreadCount(notifData?.unreadCount || 0)
+        notificationsApi
+          .my()
+          .then((notifData) => setUnreadCount(notifData?.unreadCount || 0))
+          .catch(() => {})
       } else {
         setUnreadCount(0)
       }
@@ -44,7 +47,6 @@ export function AuthProvider({ children }) {
       setStoredToken(null)
       setUser(null)
       setUnreadCount(0)
-    } finally {
       setLoading(false)
     }
   }, [])
@@ -58,8 +60,10 @@ export function AuthProvider({ children }) {
     setStoredToken(response.token)
     setUser(response.user)
     if (response.user?.memberId) {
-      const notifData = await notificationsApi.my().catch(() => null)
-      setUnreadCount(notifData?.unreadCount || 0)
+      notificationsApi
+        .my()
+        .then((notifData) => setUnreadCount(notifData?.unreadCount || 0))
+        .catch(() => {})
     } else {
       setUnreadCount(0)
     }
