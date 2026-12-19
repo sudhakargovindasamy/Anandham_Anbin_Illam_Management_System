@@ -6,7 +6,10 @@ import com.anandham.foodmonitor.dto.CreateBillRequest;
 import com.anandham.foodmonitor.dto.ReviewBillRequest;
 import com.anandham.foodmonitor.dto.StorageStatusDto;
 import com.anandham.foodmonitor.entity.BillCategory;
+import com.anandham.foodmonitor.entity.BillShop;
 import com.anandham.foodmonitor.entity.BillStatus;
+import com.anandham.foodmonitor.exception.BadRequestException;
+import com.anandham.foodmonitor.repository.BillShopRepository;
 import com.anandham.foodmonitor.service.BillService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -17,6 +20,7 @@ import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -32,9 +36,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class BillController {
 
     private final BillService billService;
+    private final BillShopRepository billShopRepository;
 
-    public BillController(BillService billService) {
+    public BillController(BillService billService, BillShopRepository billShopRepository) {
         this.billService = billService;
+        this.billShopRepository = billShopRepository;
     }
 
     @PostMapping
@@ -100,5 +106,37 @@ public class BillController {
             @RequestParam(defaultValue = "RECEIPTS") String mode) {
         int affected = billService.cleanupByDateRange(fromDate, toDate, mode);
         return ResponseEntity.ok(Map.of("affectedCount", affected, "mode", mode.toUpperCase()));
+    }
+
+    @GetMapping("/shops")
+    @Operation(summary = "List admin-registered billing shops")
+    public ResponseEntity<List<BillShop>> listShops() {
+        return ResponseEntity.ok(billShopRepository.findAllByOrderByNameAsc());
+    }
+
+    @PostMapping("/shops")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Register a new shop name for billing dropdown (ADMIN only)")
+    public ResponseEntity<BillShop> addShop(@RequestBody Map<String, String> body) {
+        String name = body != null ? String.valueOf(body.getOrDefault("name", "")).trim() : "";
+        if (name.isEmpty() || name.length() > 160) {
+            throw new BadRequestException("Shop name must be between 1 and 160 characters");
+        }
+        if (billShopRepository.existsByNameIgnoreCase(name)) {
+            throw new BadRequestException("Shop '" + name + "' is already registered");
+        }
+        BillShop shop = new BillShop();
+        shop.setName(name);
+        return ResponseEntity.status(HttpStatus.CREATED).body(billShopRepository.save(shop));
+    }
+
+    @DeleteMapping("/shops/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Delete a registered billing shop (ADMIN only)")
+    public ResponseEntity<Void> deleteShop(@PathVariable Long id) {
+        if (billShopRepository.existsById(id)) {
+            billShopRepository.deleteById(id);
+        }
+        return ResponseEntity.noContent().build();
     }
 }

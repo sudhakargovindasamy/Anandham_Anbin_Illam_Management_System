@@ -69,7 +69,7 @@ export function AuthProvider({ children }) {
     }
 
     fetchUnread()
-    const interval = window.setInterval(fetchUnread, 60000)
+    const interval = window.setInterval(fetchUnread, 30000)
     window.addEventListener('focus', fetchUnread)
     document.addEventListener('visibilitychange', fetchUnread)
 

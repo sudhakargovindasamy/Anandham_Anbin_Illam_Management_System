@@ -34,12 +34,14 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Member Stories", description = "24-hour compressed hostel stories visible to all members and admins")
 public class StoryController {
 
-    private static final int MAX_STORY_DATA_URI_LENGTH = 500_000;
-    private static final List<String> ALLOWED_IMAGE_PREFIXES = List.of(
+    private static final int MAX_STORY_DATA_URI_LENGTH = 2_200_000;
+    private static final List<String> ALLOWED_MEDIA_PREFIXES = List.of(
             "data:image/jpeg;base64,",
             "data:image/jpg;base64,",
             "data:image/png;base64,",
-            "data:image/webp;base64,");
+            "data:image/webp;base64,",
+            "data:video/webm;base64,",
+            "data:video/mp4;base64,");
 
     private final MemberStoryRepository storyRepository;
     private final CurrentUserService currentUserService;
@@ -53,8 +55,9 @@ public class StoryController {
     @Transactional(readOnly = true)
     @Operation(summary = "List active 24-hour stories")
     public ResponseEntity<List<MemberStoryDto>> listActiveStories() {
-        return ResponseEntity.ok(
-                storyRepository.findByExpiresAtAfterOrderByCreatedAtDesc(Instant.now())
+        return ResponseEntity.ok()
+                .header("Cache-Control", "private, max-age=30")
+                .body(storyRepository.findByExpiresAtAfterOrderByCreatedAtDesc(Instant.now())
                         .stream()
                         .map(this::toDto)
                         .toList());
@@ -119,18 +122,18 @@ public class StoryController {
     private String normalizeImage(String raw) {
         String trimmed = raw == null ? "" : raw.trim();
         if (trimmed.isEmpty() || trimmed.length() > MAX_STORY_DATA_URI_LENGTH) {
-            throw new BadRequestException("Invalid or oversized story image");
+            throw new BadRequestException("Invalid or oversized story media (keep videos short / under ~1.5 MB)");
         }
         String lower = trimmed.toLowerCase(Locale.ROOT);
-        String prefix = ALLOWED_IMAGE_PREFIXES.stream()
+        String prefix = ALLOWED_MEDIA_PREFIXES.stream()
                 .filter(lower::startsWith)
                 .findFirst()
-                .orElseThrow(() -> new BadRequestException("Story image must be JPEG, PNG, or WebP"));
+                .orElseThrow(() -> new BadRequestException("Story media must be JPEG, PNG, WebP, MP4, or WebM"));
         String base64Part = trimmed.substring(prefix.length());
         try {
             Base64.getDecoder().decode(base64Part);
         } catch (IllegalArgumentException ex) {
-            throw new BadRequestException("Story image contains invalid base64 data");
+            throw new BadRequestException("Story media contains invalid base64 data");
         }
         return trimmed;
     }

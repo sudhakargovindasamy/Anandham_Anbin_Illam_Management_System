@@ -197,6 +197,16 @@ export const billsApi = {
     apiRequest(`/api/bills/cleanup${buildQuery({ fromDate, toDate, mode })}`, {
       method: 'POST',
     }),
+  shops: () => apiRequest('/api/bills/shops'),
+  addShop: (name) =>
+    apiRequest('/api/bills/shops', {
+      method: 'POST',
+      body: { name },
+    }),
+  deleteShop: (id) =>
+    apiRequest(`/api/bills/shops/${id}`, {
+      method: 'DELETE',
+    }),
 }
 
 export const storiesApi = {

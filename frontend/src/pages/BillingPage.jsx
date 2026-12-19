@@ -119,6 +119,10 @@ export function BillingPage() {
   const [adminBills, setAdminBills] = useState([])
   const [analytics, setAnalytics] = useState(null)
   const [storageStatus, setStorageStatus] = useState(null)
+  const [shops, setShops] = useState([])
+  const [shopsModalOpen, setShopsModalOpen] = useState(false)
+  const [newShopName, setNewShopName] = useState('')
+  const [shopBusy, setShopBusy] = useState(false)
   const [cleanupBusy, setCleanupBusy] = useState(false)
   const [cleanupModalOpen, setCleanupModalOpen] = useState(false)
   const [cleanupFrom, setCleanupFrom] = useState('')
@@ -147,12 +151,13 @@ export function BillingPage() {
   const [adminNotes, setAdminNotes] = useState('')
   const [reviewBusy, setReviewBusy] = useState(false)
   const [reviewError, setReviewError] = useState('')
+  const [suggestShopName, setSuggestShopName] = useState('')
 
   const loadData = useCallback(async () => {
     setLoading(true)
     setError('')
     try {
-      const [myData, listData, analyticsData, storageData] = await Promise.all([
+      const [myData, listData, analyticsData, storageData, shopsData] = await Promise.all([
         billsApi.my().catch(() => []),
         isAdmin
           ? billsApi.list({
@@ -163,8 +168,10 @@ export function BillingPage() {
           : Promise.resolve([]),
         isAdmin ? billsApi.analytics(selectedMonth || undefined) : Promise.resolve(null),
         isAdmin ? billsApi.storageStatus().catch(() => null) : Promise.resolve(null),
+        billsApi.shops().catch(() => []),
       ])
       setMyBills(myData || [])
+      setShops(Array.isArray(shopsData) ? shopsData : [])
       if (isAdmin) {
         setAdminBills(listData || [])
         setAnalytics(analyticsData)
@@ -286,8 +293,16 @@ export function BillingPage() {
         status: nextStatus,
         adminNotes: adminNotes.trim() || null,
       })
+      const verifiedVendor = inspectBill.vendorName?.trim() || ''
       setInspectBill(null)
-      setFeedback(`Bill from ${inspectBill.vendorName} marked as ${nextStatus.toLowerCase()}.`)
+      setFeedback(`Bill from ${verifiedVendor} marked as ${nextStatus.toLowerCase()}.`)
+      if (
+        nextStatus === 'VERIFIED' &&
+        verifiedVendor &&
+        !shops.some((s) => s.name.toLowerCase() === verifiedVendor.toLowerCase())
+      ) {
+        setSuggestShopName(verifiedVendor)
+      }
       await loadData()
     } catch (err) {
       setReviewError(formatApiError(err, 'Unable to update bill review status'))
@@ -367,6 +382,45 @@ export function BillingPage() {
     setCleanupFrom(start.toISOString().slice(0, 10))
     setCleanupTo(end.toISOString().slice(0, 10))
     setCleanupConfirmed(false)
+  }
+
+  const shopOptions = useMemo(() => {
+    if (shops.length > 0) {
+      return shops.map((s) => s.name)
+    }
+    return DEFAULT_SHOP_OPTIONS
+  }, [shops])
+
+  const handleAddShop = async (event) => {
+    event.preventDefault()
+    const trimmed = newShopName.trim()
+    if (!trimmed) return
+    setShopBusy(true)
+    setError('')
+    try {
+      await billsApi.addShop(trimmed)
+      setNewShopName('')
+      setFeedback(`Added shop "${trimmed}".`)
+      await loadData()
+    } catch (err) {
+      setError(formatApiError(err, 'Unable to add shop'))
+    } finally {
+      setShopBusy(false)
+    }
+  }
+
+  const handleDeleteShop = async (shop) => {
+    setShopBusy(true)
+    setError('')
+    try {
+      await billsApi.deleteShop(shop.id)
+      setFeedback(`Removed shop "${shop.name}".`)
+      await loadData()
+    } catch (err) {
+      setError(formatApiError(err, 'Unable to remove shop'))
+    } finally {
+      setShopBusy(false)
+    }
   }
 
   const handleCleanupSubmit = async (event) => {
@@ -561,6 +615,9 @@ export function BillingPage() {
             <Button variant="primary" onClick={() => window.print()}>
               <Icon name="printer" size={16} />
               <span>Print Report</span>
+            </Button>
+            <Button variant="secondary" onClick={() => setShopsModalOpen(true)}>
+              <span>Manage Shops</span>
             </Button>
             <Button variant="secondary" onClick={openCleanupModal}>
               <span>Manage Storage</span>
@@ -784,7 +841,7 @@ export function BillingPage() {
               }}
               required
             >
-              {DEFAULT_SHOP_OPTIONS.map((shop) => (
+              {shopOptions.map((shop) => (
                 <option key={shop} value={shop}>
                   {shop}
                 </option>
@@ -1305,6 +1362,95 @@ export function BillingPage() {
             </span>
           </label>
         </form>
+      </Modal>
+
+      <Modal
+        open={shopsModalOpen}
+        title="Manage Registered Shops"
+        onClose={() => !shopBusy && setShopsModalOpen(false)}
+        footer={
+          <Button variant="secondary" onClick={() => setShopsModalOpen(false)} disabled={shopBusy}>
+            Close
+          </Button>
+        }
+      >
+        <div className="stack-md">
+          <form className="row-wrap" onSubmit={handleAddShop} style={{ alignItems: 'flex-end', gap: '0.5rem' }}>
+            <div style={{ flex: 1, minWidth: 180 }}>
+              <InputField
+                label="New Shop Name"
+                name="newShopName"
+                value={newShopName}
+                onChange={(e) => setNewShopName(e.target.value)}
+                placeholder="e.g., Sri Murugan Supermarket"
+                maxLength={160}
+                required
+              />
+            </div>
+            <Button type="submit" disabled={shopBusy || !newShopName.trim()}>
+              {shopBusy ? 'Adding...' : 'Add Shop'}
+            </Button>
+          </form>
+
+          {shops.length === 0 ? (
+            <div className="field-hint">
+              No custom shops registered yet. Placeholder options appear until you add your shops here.
+            </div>
+          ) : (
+            <div className="stack-sm">
+              {shops.map((shop) => (
+                <div key={shop.id} className="duty-person-row">
+                  <span style={{ fontWeight: 600, fontSize: 'var(--text-sm)' }}>{shop.name}</span>
+                  <Button
+                    type="button"
+                    variant="danger"
+                    size="sm"
+                    disabled={shopBusy}
+                    onClick={() => handleDeleteShop(shop)}
+                  >
+                    Remove
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </Modal>
+
+      <Modal
+        open={Boolean(suggestShopName)}
+        title="Add Shop to Dropdown?"
+        onClose={() => !shopBusy && setSuggestShopName('')}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setSuggestShopName('')} disabled={shopBusy}>
+              Skip
+            </Button>
+            <Button
+              variant="primary"
+              disabled={shopBusy}
+              onClick={async () => {
+                setShopBusy(true)
+                try {
+                  await billsApi.addShop(suggestShopName)
+                  setFeedback(`Added "${suggestShopName}" to the Shop dropdown.`)
+                  setSuggestShopName('')
+                  await loadData()
+                } catch (err) {
+                  setError(formatApiError(err, 'Unable to add shop'))
+                } finally {
+                  setShopBusy(false)
+                }
+              }}
+            >
+              {shopBusy ? 'Adding...' : 'Add to Dropdown'}
+            </Button>
+          </>
+        }
+      >
+        <p style={{ margin: 0, fontSize: 'var(--text-sm)' }}>
+          Add <strong>{suggestShopName}</strong> to the Billing Shop dropdown so members can select it easily next time?
+        </p>
       </Modal>
     </div>
   )

@@ -2614,3 +2614,34 @@ label.row-wrap:has(input[type='checkbox']) > span {
   max-height: 62dvh;
   object-fit: contain;
 }
+
+.story-filter-strip {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  overflow-x: auto;
+  padding-bottom: 0.15rem;
+  scrollbar-width: none;
+}
+
+.story-filter-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.story-filter-pill {
+  flex: 0 0 auto;
+  padding: 0.35rem 0.75rem;
+  border-radius: 9999px;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-surface-hover);
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.story-filter-pill.active {
+  background-color: var(--color-primary-soft);
+  border-color: var(--color-primary-border);
+  color: var(--color-primary-text);
+}
