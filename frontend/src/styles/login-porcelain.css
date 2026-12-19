@@ -500,6 +500,20 @@
   }
 }
 
+@media (max-height: 700px) and (max-width: 480px) {
+  .porcelain-stage {
+    padding: 16px 14px;
+  }
+
+  .porcelain-slab {
+    padding: 18px 16px;
+  }
+
+  .porcelain-dial-wrap {
+    margin: 12px 0 10px;
+  }
+}
+
 /* Persistent Top-Right Brand Emblem + Center-to-Corner Glide */
 
 .anbin-corner-emblem {

@@ -192,13 +192,17 @@ export function DashboardPage() {
         {
           label: 'Next cooking duty',
           value: nextMyCooking ? formatDisplayDate(nextMyCooking.assignmentDate) : 'None',
-          meta: nextMyCooking ? `${pendingMyCooking.length} pending cooking shift(s)` : 'No pending cooking duty',
+          meta: nextMyCooking
+            ? `${pendingMyCooking.length} pending cooking ${pendingMyCooking.length === 1 ? 'shift' : 'shifts'}`
+            : 'No pending cooking duty',
           badge: <Badge tone="cooking">Cooking</Badge>,
         },
         {
           label: 'Next cleaning duty',
           value: nextMyCleaning ? formatDisplayDate(nextMyCleaning.assignmentDate) : 'None',
-          meta: nextMyCleaning ? `${pendingMyCleaning.length} pending cleaning shift(s)` : 'No pending cleaning duty',
+          meta: nextMyCleaning
+            ? `${pendingMyCleaning.length} pending cleaning ${pendingMyCleaning.length === 1 ? 'shift' : 'shifts'}`
+            : 'No pending cleaning duty',
           badge: <Badge tone="cleaning">Cleaning</Badge>,
         },
         {
@@ -241,7 +245,7 @@ export function DashboardPage() {
               />
             </Link>
             <div style={{ minWidth: 0 }}>
-              <div className="row-wrap" style={{ gap: '0.4rem' }}>
+              <div className="mobile-hero-actions">
                 <span style={{ fontWeight: 700, fontSize: 'var(--text-base)' }}>
                   Hello, {firstName}
                 </span>
@@ -256,7 +260,7 @@ export function DashboardPage() {
               </div>
             </div>
           </div>
-          <div className="row-wrap" style={{ gap: '0.4rem' }}>
+          <div className="mobile-hero-actions">
             <Button
               variant="secondary"
               size="sm"
@@ -566,7 +570,7 @@ export function DashboardPage() {
                 </div>
               </div>
             </div>
-            <div className="row-wrap" style={{ gap: '0.4rem' }}>
+            <div className="mobile-hero-actions">
               <Button variant="secondary" size="sm" onClick={() => setMealModalOpen(true)}>
                 View
               </Button>
@@ -622,9 +626,9 @@ export function DashboardPage() {
 
         <div className="mobile-feed-card">
           <div className="mobile-feed-head">
-            <div className="row-wrap" style={{ gap: '0.45rem' }}>
-              <Icon name="calendar" size={18} />
-              <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', minWidth: 0, flex: '1 1 180px' }}>
+              <Icon name="calendar" size={18} style={{ flexShrink: 0 }} />
+              <div style={{ minWidth: 0 }}>
                 <div style={{ fontWeight: 700, fontSize: 'var(--text-base)' }}>Upcoming Shifts</div>
                 <div className="mobile-feed-meta">Next scheduled kitchen duties</div>
               </div>
