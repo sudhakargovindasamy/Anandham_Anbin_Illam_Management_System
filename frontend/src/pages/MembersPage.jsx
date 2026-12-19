@@ -42,7 +42,7 @@ export function MembersPage() {
     registrationDate: todayIsoDate(),
     createLogin: true,
     username: '',
-    initialPassword: '',
+    initialPassword: 'Password@123',
   })
 
   const loadMembers = useCallback(async () => {
@@ -80,7 +80,7 @@ export function MembersPage() {
       registrationDate: todayIsoDate(),
       createLogin: true,
       username: '',
-      initialPassword: '',
+      initialPassword: 'Password@123',
     })
     setFormError('')
     setFieldErrors({})
@@ -96,7 +96,7 @@ export function MembersPage() {
       registrationDate: todayIsoDate(),
       createLogin: true,
       username: (req.memberCode || '').toLowerCase().replace(/[^a-z0-9._-]/g, ''),
-      initialPassword: '',
+      initialPassword: 'Password@123',
     })
     setFormError('')
     setFieldErrors({})
