@@ -1,6 +1,7 @@
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080').replace(/\/+$/, '')
 
 const TOKEN_STORAGE_KEY = 'anandham_auth_token'
+const USER_STORAGE_KEY = 'anandham_auth_user'
 let warmupTriggered = false
 
 export function warmUpBackend() {
@@ -18,6 +19,24 @@ export function setStoredToken(token) {
     localStorage.setItem(TOKEN_STORAGE_KEY, token)
   } else {
     localStorage.removeItem(TOKEN_STORAGE_KEY)
+    localStorage.removeItem(USER_STORAGE_KEY)
+  }
+}
+
+export function getStoredUser() {
+  try {
+    const raw = localStorage.getItem(USER_STORAGE_KEY)
+    return raw ? JSON.parse(raw) : null
+  } catch {
+    return null
+  }
+}
+
+export function setStoredUser(user) {
+  if (user) {
+    localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user))
+  } else {
+    localStorage.removeItem(USER_STORAGE_KEY)
   }
 }
 

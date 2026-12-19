@@ -1,13 +1,13 @@
 import { createContext, useCallback, useEffect, useMemo, useState } from 'react'
 import { authApi, notificationsApi } from '../services/api'
-import { getStoredToken, setStoredToken } from '../services/apiClient'
+import { getStoredToken, getStoredUser, setStoredToken, setStoredUser } from '../services/apiClient'
 
 export const AuthContext = createContext(null)
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null)
+  const [user, setUser] = useState(() => (getStoredToken() ? getStoredUser() : null))
   const [unreadCount, setUnreadCount] = useState(0)
-  const [loading, setLoading] = useState(() => Boolean(getStoredToken()))
+  const [loading, setLoading] = useState(() => Boolean(getStoredToken()) && !getStoredUser())
 
   const refreshUnreadCount = useCallback(async (profile) => {
     const activeUser = profile || user
@@ -33,14 +33,15 @@ export function AuthProvider({ children }) {
     }
     try {
       const profile = await authApi.me()
+      setStoredUser(profile)
       setUser(profile)
       setLoading(false)
-      if (profile?.memberId) {
+      if (profile?.memberId && window.location.pathname !== '/') {
         notificationsApi
           .my()
           .then((notifData) => setUnreadCount(notifData?.unreadCount || 0))
           .catch(() => {})
-      } else {
+      } else if (!profile?.memberId) {
         setUnreadCount(0)
       }
     } catch {
@@ -58,6 +59,7 @@ export function AuthProvider({ children }) {
   const login = useCallback(async (credentials) => {
     const response = await authApi.login(credentials)
     setStoredToken(response.token)
+    setStoredUser(response.user)
     setUser(response.user)
     if (!response.user?.memberId) {
       setUnreadCount(0)
