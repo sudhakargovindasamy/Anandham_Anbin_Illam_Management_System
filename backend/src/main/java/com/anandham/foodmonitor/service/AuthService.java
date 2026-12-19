@@ -85,6 +85,7 @@ public class AuthService {
             throw new BadRequestException("New password must be different from the current password");
         }
         current.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        current.setMustChangePassword(false);
         userRepository.save(current);
     }
 

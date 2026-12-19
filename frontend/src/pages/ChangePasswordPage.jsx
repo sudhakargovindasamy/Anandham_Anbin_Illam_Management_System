@@ -1,12 +1,17 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
 import { Card } from '../components/Card'
 import { InputField } from '../components/FormFields'
+import { useAuth } from '../hooks/useAuth'
 import { authApi } from '../services/api'
 import { formatApiError } from '../services/apiClient'
 
 export function ChangePasswordPage() {
+  const { user, setUserProfile } = useAuth()
+  const navigate = useNavigate()
+  const mustChange = Boolean(user?.mustChangePassword)
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -31,6 +36,10 @@ export function ChangePasswordPage() {
       setCurrentPassword('')
       setNewPassword('')
       setConfirmPassword('')
+      if (mustChange) {
+        setUserProfile((prev) => (prev ? { ...prev, mustChangePassword: false } : prev))
+        navigate('/', { replace: true })
+      }
     } catch (err) {
       setError(formatApiError(err, 'Unable to change password'))
     } finally {
@@ -43,9 +52,19 @@ export function ChangePasswordPage() {
       <div className="page-header">
         <div>
           <h1 className="page-title">Change Password</h1>
-          <p className="page-subtitle">Update your account login password</p>
+          <p className="page-subtitle">
+            {mustChange
+              ? 'First-time login: set a new password to continue'
+              : 'Update your account login password'}
+          </p>
         </div>
       </div>
+
+      {mustChange && (
+        <Alert tone="info">
+          For security, you must change your initial password before accessing the dashboard.
+        </Alert>
+      )}
 
       <Card>
         <form className="stack-md" onSubmit={handleSubmit}>

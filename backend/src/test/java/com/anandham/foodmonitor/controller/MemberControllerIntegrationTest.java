@@ -107,8 +107,13 @@ class MemberControllerIntegrationTest {
 
         long memberId = objectMapper.readTree(createResult.getResponse().getContentAsString()).get("id").asLong();
 
-        // Member can log in, but cannot access admin-only /api/members
+        // Member can log in, has mustChangePassword=true initially, and cannot access admin-only /api/members
         String memberToken = loginAndExtractToken("ANF-101", "DineshPass123!");
+        mockMvc.perform(get("/api/auth/me")
+                        .header("Authorization", "Bearer " + memberToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mustChangePassword").value(true));
+
         mockMvc.perform(get("/api/members")
                         .header("Authorization", "Bearer " + memberToken))
                 .andExpect(status().isForbidden());

@@ -81,13 +81,21 @@ export function AuthProvider({ children }) {
     return () => window.removeEventListener('anandham:unauthorized', onUnauthorized)
   }, [logout])
 
+  const setUserProfile = useCallback((nextUserOrUpdater) => {
+    setUser((prev) => {
+      const next = typeof nextUserOrUpdater === 'function' ? nextUserOrUpdater(prev) : nextUserOrUpdater
+      setStoredUser(next)
+      return next
+    })
+  }, [])
+
   const value = useMemo(
     () => ({
       user,
       loading,
       unreadCount,
       setUnreadCount,
-      setUserProfile: setUser,
+      setUserProfile,
       refreshUnreadCount,
       refreshUser: loadSession,
       isAuthenticated: Boolean(user),
@@ -96,7 +104,7 @@ export function AuthProvider({ children }) {
       login,
       logout,
     }),
-    [user, loading, unreadCount, refreshUnreadCount, loadSession, login, logout]
+    [user, loading, unreadCount, setUserProfile, refreshUnreadCount, loadSession, login, logout]
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

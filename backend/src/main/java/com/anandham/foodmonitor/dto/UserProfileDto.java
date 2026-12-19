@@ -8,5 +8,6 @@ public record UserProfileDto(
         String memberCode,
         String fullName,
         String phoneNumber,
-        String profilePhoto) {
+        String profilePhoto,
+        boolean mustChangePassword) {
 }

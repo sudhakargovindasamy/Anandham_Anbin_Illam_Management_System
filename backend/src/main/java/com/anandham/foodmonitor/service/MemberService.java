@@ -144,6 +144,7 @@ public class MemberService {
             user.setRole(memberRole);
             user.setMember(member);
             user.setEnabled(true);
+            user.setMustChangePassword(true);
             linkedUser = userRepository.save(user);
         }
 
@@ -243,6 +244,7 @@ public class MemberService {
         linked.setUsername(username);
         linked.setPasswordHash(passwordEncoder.encode(request.password()));
         linked.setEnabled(member.getStatus() == MemberStatus.ACTIVE);
+        linked.setMustChangePassword(true);
         User savedUser = userRepository.save(linked);
 
         return dtoMapper.toMemberDto(member, savedUser);
