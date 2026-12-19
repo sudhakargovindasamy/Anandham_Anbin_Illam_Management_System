@@ -33,7 +33,16 @@ export function LoginPage() {
   const [error, setError] = useState('')
   const [successMsg, setSuccessMsg] = useState('')
 
-  const [introPhase, setIntroPhase] = useState('done')
+  const [introPhase, setIntroPhase] = useState(() => {
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return 'done'
+    }
+    return 'playing'
+  })
 
   useEffect(() => {
     warmUpBackend()
