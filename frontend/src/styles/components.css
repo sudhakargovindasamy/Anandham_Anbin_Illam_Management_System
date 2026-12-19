@@ -1609,6 +1609,13 @@ label.row-wrap:has(input[type='checkbox']) > span {
     letter-spacing: -0.01em;
   }
 
+  .mobile-only.stack-sm,
+  .mobile-only.stack-md,
+  .mobile-only.stack-lg {
+    display: flex;
+    flex-direction: column;
+  }
+
   .mobile-only.stack-md {
     gap: 1.15rem;
   }
