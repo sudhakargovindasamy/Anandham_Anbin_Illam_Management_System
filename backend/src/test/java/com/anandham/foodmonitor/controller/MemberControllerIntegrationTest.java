@@ -108,7 +108,7 @@ class MemberControllerIntegrationTest {
         long memberId = objectMapper.readTree(createResult.getResponse().getContentAsString()).get("id").asLong();
 
         // Member can log in, but cannot access admin-only /api/members
-        String memberToken = loginAndExtractToken("dinesh", "DineshPass123!");
+        String memberToken = loginAndExtractToken("ANF-101", "DineshPass123!");
         mockMvc.perform(get("/api/members")
                         .header("Authorization", "Bearer " + memberToken))
                 .andExpect(status().isForbidden());
@@ -157,7 +157,7 @@ class MemberControllerIntegrationTest {
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
-                                "username", "dinesh",
+                                "username", "ANF-101",
                                 "password", "DineshPass123!"))))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.message").value("Account is disabled"));
@@ -190,7 +190,7 @@ class MemberControllerIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("ACTIVE"));
 
-        assertThat(loginAndExtractToken("dinesh", "DineshPass123!")).isNotBlank();
+        assertThat(loginAndExtractToken("ANF-101", "DineshPass123!")).isNotBlank();
 
         // Admin can provision login credentials for a member created without one (secondId)
         mockMvc.perform(put("/api/members/{id}/credentials", secondId)
@@ -231,7 +231,7 @@ class MemberControllerIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.username").value("dinesh"));
 
-        assertThat(loginAndExtractToken("dinesh", "ResetPass999!")).isNotBlank();
+        assertThat(loginAndExtractToken("ANF-101", "ResetPass999!")).isNotBlank();
     }
 
     @Test

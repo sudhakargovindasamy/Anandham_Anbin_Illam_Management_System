@@ -214,7 +214,7 @@ class RotationAndCompletionIntegrationTest {
         long day1Id = firstTwoDays.get("createdAssignments").get(0).get("id").asLong();
 
         // Ordinary member cannot reassign cooking or cleaning
-        String person1Token = loginAndExtractToken("person_1", "Pass12345!");
+        String person1Token = loginAndExtractToken("ANF-P01", "Pass12345!");
         mockMvc.perform(put("/api/cooking-assignments/{id}/reassign", day1Id)
                         .header("Authorization", "Bearer " + person1Token)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -274,10 +274,10 @@ class RotationAndCompletionIntegrationTest {
         assertThat(cleanRes.get("createdAssignments").get(0).get("member").get("id").asLong())
                 .isEqualTo(m3.getId());
 
-        String cook1Token = loginAndExtractToken("cook_one", "Pass12345!");
-        String cook2Token = loginAndExtractToken("cook_two", "Pass12345!");
-        String cleanerToken = loginAndExtractToken("cleaner_one", "Pass12345!");
-        String outsiderToken = loginAndExtractToken("outsider", "Pass12345!");
+        String cook1Token = loginAndExtractToken("ANF-C01", "Pass12345!");
+        String cook2Token = loginAndExtractToken("ANF-C02", "Pass12345!");
+        String cleanerToken = loginAndExtractToken("ANF-C03", "Pass12345!");
+        String outsiderToken = loginAndExtractToken("ANF-C04", "Pass12345!");
 
         // Unrelated member cannot complete cooking or cleaning
         mockMvc.perform(patch("/api/cooking-assignments/{id}/status", cookingId)
@@ -373,8 +373,8 @@ class RotationAndCompletionIntegrationTest {
         JsonNode cookRes = generateCooking(target, target);
         long cookingId = cookRes.get("createdAssignments").get(0).get("id").asLong();
 
-        String alphaToken = loginAndExtractToken("alpha_x", "Pass12345!");
-        String betaToken = loginAndExtractToken("beta_x", "Pass12345!");
+        String alphaToken = loginAndExtractToken("ANF-X01", "Pass12345!");
+        String betaToken = loginAndExtractToken("ANF-X02", "Pass12345!");
         saveFoodForDate(alphaToken, target);
 
         CountDownLatch ready = new CountDownLatch(2);
@@ -434,7 +434,7 @@ class RotationAndCompletionIntegrationTest {
         Member cookB = createMember("MAN-02", "Manual Cook B", "9799000102", LocalDate.now().minusDays(9), MemberStatus.ACTIVE, "man_cook_b");
         Member cookC = createMember("MAN-03", "Manual Cook C", "9799000103", LocalDate.now().minusDays(8), MemberStatus.ACTIVE, "man_cook_c");
         Member cleanerD = createMember("MAN-04", "Manual Cleaner D", "9799000104", LocalDate.now().minusDays(7), MemberStatus.ACTIVE, "man_clean_d");
-        String memberToken = loginAndExtractToken("man_cook_a", "Pass12345!");
+        String memberToken = loginAndExtractToken("MAN-01", "Pass12345!");
 
         LocalDate today = LocalDate.now();
         LocalDate tomorrow = today.plusDays(1);
@@ -593,7 +593,7 @@ class RotationAndCompletionIntegrationTest {
         long day2Id = created.get(1).get("id").asLong();
 
         // Completing Day 1 alone must NOT auto-generate Cycle 2 yet while Day 2 is still PENDING
-        String cook1Token = loginAndExtractToken("ck_auto_1", "Pass12345!");
+        String cook1Token = loginAndExtractToken("CK-AU01", "Pass12345!");
         saveFoodForDate(cook1Token, today);
         mockMvc.perform(patch("/api/cooking-assignments/{id}/status", day1Id)
                         .header("Authorization", "Bearer " + cook1Token)
@@ -603,7 +603,7 @@ class RotationAndCompletionIntegrationTest {
         assertThat(cookingAssignmentRepository.count()).isEqualTo(2L);
 
         // Completing Day 2 (final pending duty) automatically generates next 2-day round-robin cooking cycle
-        String cook3Token = loginAndExtractToken("ck_auto_3", "Pass12345!");
+        String cook3Token = loginAndExtractToken("CK-AU03", "Pass12345!");
         saveFoodForDate(cook3Token, today.plusDays(1));
         mockMvc.perform(patch("/api/cooking-assignments/{id}/status", day2Id)
                         .header("Authorization", "Bearer " + cook3Token)

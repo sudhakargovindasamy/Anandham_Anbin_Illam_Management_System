@@ -180,7 +180,7 @@ export function LoginPage() {
 
     const trimmedUsername = username.trim()
     if (!trimmedUsername) {
-      setError('Please enter your username.')
+      setError('Please enter your Member ID.')
       return
     }
     if (!password) {
@@ -314,7 +314,7 @@ export function LoginPage() {
         <p className="porcelain-sub">
           {isSignUp
             ? 'Enter your name, phone number, and ID to notify the admin.'
-            : 'Enter your username and password to sign in.'}
+            : 'Enter your Member ID and password to sign in.'}
         </p>
 
         <form onSubmit={handleSubmit} noValidate>
@@ -377,7 +377,7 @@ export function LoginPage() {
           ) : (
             <>
               <label className="porcelain-label" htmlFor="login-username">
-                Username
+                Member ID
               </label>
               <div className="porcelain-well">
                 <input
@@ -387,7 +387,7 @@ export function LoginPage() {
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   autoComplete="username"
-                  placeholder="Enter your username"
+                  placeholder="Enter your Member ID (or admin username)"
                   aria-describedby="login-status-msg"
                   required
                 />

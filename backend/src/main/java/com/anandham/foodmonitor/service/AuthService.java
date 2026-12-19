@@ -51,7 +51,10 @@ public class AuthService {
 
     @Transactional(readOnly = true)
     public LoginResponse login(LoginRequest request) {
-        User user = userRepository.findByUsernameIgnoreCase(request.username().trim())
+        String identifier = request.username().trim();
+        User user = userRepository.findByMemberMemberCodeIgnoreCase(identifier)
+                .or(() -> userRepository.findByUsernameIgnoreCase(identifier)
+                        .filter(found -> found.getMember() == null))
                 .orElseThrow(() -> new BadCredentialsException("Invalid username or password"));
 
         if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {

@@ -583,10 +583,10 @@ class WorkflowIntegrationTest {
     }
 
     private String usernameForMemberId(long memberId) {
-        if (memberId == m1.getId()) return "arjun_w";
-        if (memberId == m2.getId()) return "bala_w";
-        if (memberId == m3.getId()) return "charan_w";
-        if (memberId == m4.getId()) return "deepak_w";
+        if (memberId == m1.getId()) return "ANF-W01";
+        if (memberId == m2.getId()) return "ANF-W02";
+        if (memberId == m3.getId()) return "ANF-W03";
+        if (memberId == m4.getId()) return "ANF-W04";
         throw new IllegalArgumentException("Unknown member id: " + memberId);
     }
 

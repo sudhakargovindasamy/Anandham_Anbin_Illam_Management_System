@@ -11,6 +11,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface UserRepository extends JpaRepository<User, Long> {
     @EntityGraph(attributePaths = {"role", "member"})
     Optional<User> findByUsernameIgnoreCase(String username);
+    @EntityGraph(attributePaths = {"role", "member"})
+    Optional<User> findByMemberMemberCodeIgnoreCase(String memberCode);
     boolean existsByUsernameIgnoreCase(String username);
     Optional<User> findByMemberId(Long memberId);
     List<User> findByMemberIdIn(Collection<Long> memberIds);

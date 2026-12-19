@@ -139,7 +139,7 @@ class CleaningScheduleManagementIntegrationTest {
                 MemberStatus.INACTIVE,
                 "cleaner_inactive");
 
-        String memberToken = loginAndExtractToken("cleaner_a1", "Pass12345!");
+        String memberToken = loginAndExtractToken("CLN-A01", "Pass12345!");
 
         // Member cannot access preview or generate endpoints
         mockMvc.perform(get("/api/cleaning-assignments/preview")
@@ -350,7 +350,7 @@ class CleaningScheduleManagementIntegrationTest {
         Member m1 = createMember("CLN-R01", "Remove Target 1", "9833000101", LocalDate.now().minusDays(10), MemberStatus.ACTIVE, "rem_clean_1");
         Member m2 = createMember("CLN-R02", "Remove Target 2", "9833000102", LocalDate.now().minusDays(9), MemberStatus.ACTIVE, "rem_clean_2");
         Member m3 = createMember("CLN-R03", "Remove Target 3", "9833000103", LocalDate.now().minusDays(8), MemberStatus.ACTIVE, "rem_clean_3");
-        String memberToken = loginAndExtractToken("rem_clean_1", "Pass12345!");
+        String memberToken = loginAndExtractToken("CLN-R01", "Pass12345!");
 
         MvcResult genRes = mockMvc.perform(post("/api/cleaning-assignments/auto-generate")
                         .header("Authorization", "Bearer " + adminToken)
@@ -539,10 +539,10 @@ class CleaningScheduleManagementIntegrationTest {
         for (int i = 0; i < 3; i++) {
             long assignmentId = cycle1Rows.get(i).get("id").asLong();
             long assignedMemberId = cycle1Rows.get(i).get("member").get("id").asLong();
-            String cleanerUsername = "auto_clean_" + (members.stream()
+            String cleanerUsername = members.stream()
                     .filter(m -> m.getId().equals(assignedMemberId))
                     .findFirst().orElseThrow()
-                    .getMemberCode().substring(7));
+                    .getMemberCode();
             String cleanerToken = loginAndExtractToken(cleanerUsername, "Pass12345!");
 
             mockMvc.perform(patch("/api/cleaning-assignments/{id}/status", assignmentId)
@@ -557,10 +557,10 @@ class CleaningScheduleManagementIntegrationTest {
         // Completing the 4th and final task triggers automatic generation of the next 4-day cycle
         long lastAssignmentId = cycle1Rows.get(3).get("id").asLong();
         long lastMemberId = cycle1Rows.get(3).get("member").get("id").asLong();
-        String lastUsername = "auto_clean_" + (members.stream()
+        String lastUsername = members.stream()
                 .filter(m -> m.getId().equals(lastMemberId))
                 .findFirst().orElseThrow()
-                .getMemberCode().substring(7));
+                .getMemberCode();
         String lastToken = loginAndExtractToken(lastUsername, "Pass12345!");
 
         mockMvc.perform(patch("/api/cleaning-assignments/{id}/status", lastAssignmentId)

@@ -110,7 +110,16 @@ class AuthAndSecurityIntegrationTest {
                 .andExpect(jsonPath("$.role").value("ADMIN"))
                 .andExpect(jsonPath("$.passwordHash").doesNotExist());
 
-        String memberToken = loginAndExtractToken("karthik", "MemberPass123!");
+        // Members must only log in using Member ID, not username
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "username", "karthik",
+                                "password", "MemberPass123!"))))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Invalid username or password"));
+
+        String memberToken = loginAndExtractToken("ANF-SEC-01", "MemberPass123!");
         mockMvc.perform(get("/api/auth/me")
                         .header("Authorization", "Bearer " + memberToken))
                 .andExpect(status().isOk())
@@ -155,7 +164,16 @@ class AuthAndSecurityIntegrationTest {
 
     @Test
     void shouldRejectDisabledOrDeactivatedMemberOnLoginAndTokenUse() throws Exception {
-        String memberToken = loginAndExtractToken("karthik", "MemberPass123!");
+        // Members must only log in using Member ID, not username
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "username", "karthik",
+                                "password", "MemberPass123!"))))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Invalid username or password"));
+
+        String memberToken = loginAndExtractToken("ANF-SEC-01", "MemberPass123!");
 
         activeMember.setStatus(MemberStatus.INACTIVE);
         memberRepository.save(activeMember);
@@ -163,7 +181,7 @@ class AuthAndSecurityIntegrationTest {
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
-                                "username", "karthik",
+                                "username", "ANF-SEC-01",
                                 "password", "MemberPass123!"))))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.status").value(401))
@@ -178,7 +196,16 @@ class AuthAndSecurityIntegrationTest {
 
     @Test
     void shouldChangePasswordSecurelyAndValidateRules() throws Exception {
-        String memberToken = loginAndExtractToken("karthik", "MemberPass123!");
+        // Members must only log in using Member ID, not username
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "username", "karthik",
+                                "password", "MemberPass123!"))))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Invalid username or password"));
+
+        String memberToken = loginAndExtractToken("ANF-SEC-01", "MemberPass123!");
 
         mockMvc.perform(post("/api/auth/change-password")
                         .header("Authorization", "Bearer " + memberToken)
@@ -213,14 +240,23 @@ class AuthAndSecurityIntegrationTest {
                                 "password", "MemberPass123!"))))
                 .andExpect(status().isUnauthorized());
 
-        String newToken = loginAndExtractToken("karthik", "NewStrongPass123!");
+        String newToken = loginAndExtractToken("ANF-SEC-01", "NewStrongPass123!");
         assertThat(newToken).isNotBlank();
     }
 
     @Test
     void shouldEnforceRoleRestrictionsOnUrlAndMethodSecurity() throws Exception {
         String adminToken = loginAndExtractToken("testadmin", "TestAdminPassword123!");
-        String memberToken = loginAndExtractToken("karthik", "MemberPass123!");
+        // Members must only log in using Member ID, not username
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "username", "karthik",
+                                "password", "MemberPass123!"))))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Invalid username or password"));
+
+        String memberToken = loginAndExtractToken("ANF-SEC-01", "MemberPass123!");
 
         mockMvc.perform(get("/actuator/health"))
                 .andExpect(status().isOk());
@@ -263,7 +299,16 @@ class AuthAndSecurityIntegrationTest {
 
     @Test
     void shouldUploadUpdateAndRemoveUserProfilePhotoAndRejectUnsafeFormats() throws Exception {
-        String memberToken = loginAndExtractToken("karthik", "MemberPass123!");
+        // Members must only log in using Member ID, not username
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "username", "karthik",
+                                "password", "MemberPass123!"))))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Invalid username or password"));
+
+        String memberToken = loginAndExtractToken("ANF-SEC-01", "MemberPass123!");
         String samplePngDataUri = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
         mockMvc.perform(put("/api/auth/me/photo")
@@ -316,7 +361,7 @@ class AuthAndSecurityIntegrationTest {
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
-                                "username", "karthik",
+                                "username", "ANF-SEC-01",
                                 "password", "MemberPass123!"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.user.profilePhoto").value(samplePngDataUri));
@@ -373,7 +418,16 @@ class AuthAndSecurityIntegrationTest {
                 .andExpect(status().isConflict());
 
         // Ordinary member cannot list or review sign-up requests
-        String memberToken = loginAndExtractToken("karthik", "MemberPass123!");
+        // Members must only log in using Member ID, not username
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "username", "karthik",
+                                "password", "MemberPass123!"))))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Invalid username or password"));
+
+        String memberToken = loginAndExtractToken("ANF-SEC-01", "MemberPass123!");
         mockMvc.perform(get("/api/signup-requests")
                         .header("Authorization", "Bearer " + memberToken))
                 .andExpect(status().isForbidden());

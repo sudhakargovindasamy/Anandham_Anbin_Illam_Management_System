@@ -80,8 +80,8 @@ class BillControllerIntegrationTest {
 
     @Test
     void shouldUploadListFilterReviewBillsAndComputeMonthlyAnalytics() throws Exception {
-        String member1Token = loginAndExtractToken("suresh_b", "Pass12345!");
-        String member2Token = loginAndExtractToken("vignesh_b", "Pass12345!");
+        String member1Token = loginAndExtractToken("ANF-BILL-01", "Pass12345!");
+        String member2Token = loginAndExtractToken("ANF-BILL-02", "Pass12345!");
         String adminToken = loginAndExtractToken("testadmin", "TestAdminPassword123!");
 
         LocalDate today = LocalDate.now();
