@@ -43,6 +43,9 @@ public class BillRecord {
     @Column(nullable = false, length = 40)
     private BillCategory category;
 
+    @Column(name = "custom_category", length = 120)
+    private String customCategory;
+
     @Column(name = "total_amount", nullable = false, precision = 12, scale = 2)
     private BigDecimal totalAmount;
 
@@ -132,6 +135,14 @@ public class BillRecord {
 
     public void setCategory(BillCategory category) {
         this.category = category;
+    }
+
+    public String getCustomCategory() {
+        return customCategory;
+    }
+
+    public void setCustomCategory(String customCategory) {
+        this.customCategory = customCategory;
     }
 
     public BigDecimal getTotalAmount() {

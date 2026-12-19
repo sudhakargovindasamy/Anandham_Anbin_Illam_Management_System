@@ -56,6 +56,30 @@ export function AuthProvider({ children }) {
     loadSession()
   }, [loadSession])
 
+  // Keep notification bell badge in sync when new cooking/cleaning alerts arrive
+  useEffect(() => {
+    if (!user?.memberId) return undefined
+
+    const fetchUnread = () => {
+      if (document.visibilityState === 'hidden') return
+      notificationsApi
+        .my()
+        .then((notifData) => setUnreadCount(notifData?.unreadCount || 0))
+        .catch(() => {})
+    }
+
+    fetchUnread()
+    const interval = window.setInterval(fetchUnread, 60000)
+    window.addEventListener('focus', fetchUnread)
+    document.addEventListener('visibilitychange', fetchUnread)
+
+    return () => {
+      window.clearInterval(interval)
+      window.removeEventListener('focus', fetchUnread)
+      document.removeEventListener('visibilitychange', fetchUnread)
+    }
+  }, [user?.memberId])
+
   const login = useCallback(async (credentials) => {
     const response = await authApi.login(credentials)
     setStoredToken(response.token)

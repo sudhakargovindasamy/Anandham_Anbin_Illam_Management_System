@@ -169,12 +169,18 @@ public class DtoMapper {
         String uploaderName = bill.getUploadedByMember() != null
                 ? bill.getUploadedByMember().getFullName()
                 : bill.getUploadedByUser().getUsername();
+        String displayCategory = bill.getCategory() == com.anandham.foodmonitor.entity.BillCategory.OTHER
+                && bill.getCustomCategory() != null
+                && !bill.getCustomCategory().isBlank()
+                ? bill.getCustomCategory()
+                : bill.getCategory().getLabel();
         return new BillRecordDto(
                 bill.getId(),
                 bill.getBillDate(),
                 bill.getVendorName(),
                 bill.getCategory(),
-                bill.getCategory().getLabel(),
+                displayCategory,
+                bill.getCustomCategory(),
                 bill.getTotalAmount(),
                 bill.getItemsSummary(),
                 bill.getOcrRawText(),

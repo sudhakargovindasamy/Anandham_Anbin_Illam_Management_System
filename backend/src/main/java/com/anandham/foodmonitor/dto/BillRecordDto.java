@@ -12,6 +12,7 @@ public record BillRecordDto(
         String vendorName,
         BillCategory category,
         String categoryLabel,
+        String customCategory,
         BigDecimal totalAmount,
         String itemsSummary,
         String ocrRawText,

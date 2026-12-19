@@ -17,6 +17,8 @@ public record CreateBillRequest(
         String vendorName,
         @NotNull(message = "Bill category is required")
         BillCategory category,
+        @Size(max = 120, message = "Custom category must be at most 120 characters")
+        String customCategory,
         @NotNull(message = "Total amount is required")
         @DecimalMin(value = "0.01", message = "Total amount must be greater than zero")
         @Digits(integer = 10, fraction = 2, message = "Total amount must have at most 2 decimal places")

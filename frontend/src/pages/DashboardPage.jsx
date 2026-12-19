@@ -10,6 +10,7 @@ import { Icon } from '../components/Icons'
 import { LoadingSpinner } from '../components/LoadingSpinner'
 import { Modal } from '../components/Modal'
 import { KpiStrip } from '../components/StatCard'
+import { StoryStrip } from '../components/StoryStrip'
 import { DataTable } from '../components/Table'
 import { assignmentStatusBadge } from '../components/ScheduleActionModals'
 import { useAuth } from '../hooks/useAuth'
@@ -291,6 +292,8 @@ export function DashboardPage() {
             )}
           </div>
         </div>
+
+        <StoryStrip />
 
         <Alert tone="error" onDismiss={() => setError('')}>
           {error}
@@ -698,6 +701,8 @@ export function DashboardPage() {
           )}
         </div>
       </div>
+
+      <StoryStrip />
 
       <Alert tone="error" onDismiss={() => setError('')}>
         {error}

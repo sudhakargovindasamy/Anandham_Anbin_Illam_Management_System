@@ -134,6 +134,7 @@ export function BillingPage() {
   const [shopChoice, setShopChoice] = useState(DEFAULT_SHOP_OPTIONS[0])
   const [vendorName, setVendorName] = useState(DEFAULT_SHOP_OPTIONS[0])
   const [category, setCategory] = useState('GROCERIES')
+  const [customCategory, setCustomCategory] = useState('')
   const [totalAmount, setTotalAmount] = useState('')
   const [itemsSummary, setItemsSummary] = useState('')
   const [receiptImage, setReceiptImage] = useState('')
@@ -214,6 +215,7 @@ export function BillingPage() {
     setShopChoice(DEFAULT_SHOP_OPTIONS[0])
     setVendorName(DEFAULT_SHOP_OPTIONS[0])
     setCategory('GROCERIES')
+    setCustomCategory('')
     setTotalAmount('')
     setItemsSummary('')
     setReceiptImage('')
@@ -227,6 +229,11 @@ export function BillingPage() {
 
     if (!receiptImage) {
       setError('Receipt photo is mandatory. Please upload a receipt image before submitting.')
+      return
+    }
+
+    if (category === 'OTHER' && !customCategory.trim()) {
+      setError('Please enter a specific category name when selecting Other.')
       return
     }
 
@@ -248,6 +255,7 @@ export function BillingPage() {
         billDate: isoBillDate,
         vendorName: vendorName.trim(),
         category,
+        customCategory: category === 'OTHER' ? customCategory.trim() : null,
         totalAmount: parsedAmount,
         itemsSummary: itemsSummary.trim() || null,
         ocrRawText: null,
@@ -303,7 +311,7 @@ export function BillingPage() {
         escapeCsvCell(formatCsvTime(r.createdAt)),
         formatDmyDate(r.billDate),
         escapeCsvCell(r.vendorName),
-        escapeCsvCell(categoryLabel(r.category)),
+        escapeCsvCell(r.category === 'OTHER' && r.customCategory ? r.customCategory : categoryLabel(r.category)),
         Number(r.totalAmount || 0).toFixed(2),
         r.status,
       ].join(',')
@@ -793,6 +801,18 @@ export function BillingPage() {
               onChange={(e) => setVendorName(e.target.value)}
               placeholder="Enter shop name"
               maxLength={160}
+              required
+            />
+          )}
+
+          {category === 'OTHER' && (
+            <InputField
+              label="Specify Category *"
+              name="customCategory"
+              value={customCategory}
+              onChange={(e) => setCustomCategory(e.target.value)}
+              placeholder="e.g., Cleaning Supplies, Vessels, Repair, Festival..."
+              maxLength={120}
               required
             />
           )}

@@ -198,3 +198,16 @@ export const billsApi = {
       method: 'POST',
     }),
 }
+
+export const storiesApi = {
+  list: () => apiRequest('/api/stories'),
+  create: (payload) =>
+    apiRequest('/api/stories', {
+      method: 'POST',
+      body: payload,
+    }),
+  remove: (id) =>
+    apiRequest(`/api/stories/${id}`, {
+      method: 'DELETE',
+    }),
+}

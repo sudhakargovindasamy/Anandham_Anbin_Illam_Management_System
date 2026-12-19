@@ -76,12 +76,18 @@ public class BillService {
             throw new BadRequestException("Receipt photo is required when submitting a bill");
         }
 
+        String normalizedCustomCategory = trimToNull(request.customCategory());
+        if (request.category() == BillCategory.OTHER && normalizedCustomCategory == null) {
+            throw new BadRequestException("Please specify the category name when selecting Other");
+        }
+
         BillRecord bill = new BillRecord();
         bill.setUploadedByUser(current);
         bill.setUploadedByMember(current.getMember());
         bill.setBillDate(request.billDate());
         bill.setVendorName(request.vendorName().trim());
         bill.setCategory(request.category());
+        bill.setCustomCategory(request.category() == BillCategory.OTHER ? normalizedCustomCategory : null);
         bill.setTotalAmount(request.totalAmount().setScale(2, RoundingMode.HALF_UP));
         bill.setItemsSummary(trimToNull(request.itemsSummary()));
         bill.setOcrRawText(trimToNull(request.ocrRawText()));
