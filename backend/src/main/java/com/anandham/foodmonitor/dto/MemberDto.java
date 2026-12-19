@@ -13,5 +13,6 @@ public record MemberDto(
         MemberStatus status,
         Instant deactivatedAt,
         String username,
-        boolean hasLoginAccount) {
+        boolean hasLoginAccount,
+        String profilePhoto) {
 }

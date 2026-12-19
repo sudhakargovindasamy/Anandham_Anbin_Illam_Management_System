@@ -49,6 +49,7 @@ export function ProfilePage() {
   const [accountSettingsOpen, setAccountSettingsOpen] = useState(false)
   const [adminMenuOpen, setAdminMenuOpen] = useState(false)
   const [qrModalOpen, setQrModalOpen] = useState(false)
+  const [photoViewerOpen, setPhotoViewerOpen] = useState(false)
 
   useEffect(() => {
     if (!photoFeedback) return undefined
@@ -126,12 +127,27 @@ export function ProfilePage() {
       </Alert>
 
       <div className="profile-hero-centered">
-        <MemberAvatar
-          name={user?.fullName || user?.username}
-          src={user?.profilePhoto}
-          tone={isAdmin ? 'cooking' : 'cleaning'}
-          size={88}
-        />
+        {user?.profilePhoto ? (
+          <button
+            type="button"
+            onClick={() => setPhotoViewerOpen(true)}
+            style={{ background: 'transparent', border: 0, padding: 0, cursor: 'pointer', display: 'inline-flex', borderRadius: '9999px' }}
+            aria-label="View profile photo fullscreen"
+          >
+            <MemberAvatar
+              name={user?.fullName || user?.username}
+              src={user?.profilePhoto}
+              tone={isAdmin ? 'cooking' : 'cleaning'}
+              size={88}
+            />
+          </button>
+        ) : (
+          <MemberAvatar
+            name={user?.fullName || user?.username}
+            tone={isAdmin ? 'cooking' : 'cleaning'}
+            size={88}
+          />
+        )}
         <div className="profile-hero-identity">
           <div className="row-wrap" style={{ gap: '0.5rem', justifyContent: 'center' }}>
             <h2 style={{ fontSize: 'var(--text-xl)', fontWeight: 700, margin: 0 }}>
@@ -361,6 +377,33 @@ export function ProfilePage() {
           Sign Out
         </Button>
       </div>
+
+      {photoViewerOpen && user?.profilePhoto && (
+        <div
+          className="ig-story-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Profile photo fullscreen view"
+          onClick={() => setPhotoViewerOpen(false)}
+        >
+          <div className="ig-story-frame" onClick={(e) => e.stopPropagation()}>
+            <div className="ig-story-header">
+              <span className="ig-story-author-name">{user?.fullName || user?.username}</span>
+              <button
+                type="button"
+                className="ig-story-icon-btn"
+                onClick={() => setPhotoViewerOpen(false)}
+                aria-label="Close photo viewer"
+              >
+                ×
+              </button>
+            </div>
+            <div className="ig-story-stage">
+              <img src={user.profilePhoto} alt={user?.fullName || user?.username} className="ig-story-media" />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

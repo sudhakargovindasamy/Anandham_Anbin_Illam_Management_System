@@ -21,12 +21,14 @@ const STORY_FILTERS = [
 const MAX_VIDEO_DATA_URI_CHARS = 2_150_000
 const MAX_RECORD_SECONDS = 10
 
-function formatTimeRemaining(expiresAt) {
-  if (!expiresAt) return ''
-  const diffMs = new Date(expiresAt).getTime() - Date.now()
-  if (diffMs <= 0) return 'Expired'
-  const hours = Math.ceil(diffMs / 3600000)
-  return `${hours}h left`
+function formatTimeAgo(createdAt) {
+  if (!createdAt) return ''
+  const diffSec = Math.max(0, Math.floor((Date.now() - new Date(createdAt).getTime()) / 1000))
+  if (diffSec < 60) return 'Just now'
+  const diffMin = Math.floor(diffSec / 60)
+  if (diffMin < 60) return `${diffMin}m ago`
+  const diffHrs = Math.floor(diffMin / 60)
+  return `${diffHrs}h ago`
 }
 
 function bakeFilterIntoImage(dataUrl, filterCss) {
@@ -349,6 +351,19 @@ export function StoryStrip() {
   const activeIsVideo = activeStory?.mediaData?.startsWith('data:video/')
   const currentFilterCss = STORY_FILTERS.find((f) => f.id === selectedFilter)?.css || 'none'
 
+  // Auto-advance photo stories after 15 seconds, then return to Home page
+  useEffect(() => {
+    if (!activeStory || activeIsVideo) return undefined
+    const timer = window.setTimeout(() => {
+      if (activeIndex + 1 < viewerStories.length) {
+        setActiveIndex((prev) => prev + 1)
+      } else {
+        setActiveIndex(-1)
+      }
+    }, 15000)
+    return () => window.clearTimeout(timer)
+  }, [activeStory, activeIsVideo, activeIndex, viewerStories.length])
+
   const handleDeleteActive = async () => {
     if (!activeStory) return
     setBusy(true)
@@ -591,8 +606,15 @@ export function StoryStrip() {
               {viewerStories.map((s, idx) => (
                 <span key={s.id} className="ig-story-progress-track">
                   <span
+                    key={`${s.id}-${activeIndex}`}
                     className={`ig-story-progress-fill ${
-                      idx < activeIndex ? 'is-done' : idx === activeIndex ? 'is-active' : ''
+                      idx < activeIndex
+                        ? 'is-done'
+                        : idx === activeIndex
+                          ? activeIsVideo
+                            ? 'is-active'
+                            : 'is-animating-15s'
+                          : ''
                     }`}
                   />
                 </span>
@@ -609,7 +631,7 @@ export function StoryStrip() {
                 />
                 <div className="ig-story-author-text">
                   <span className="ig-story-author-name">{activeStory.authorName}</span>
-                  <span className="ig-story-author-time">{formatTimeRemaining(activeStory.expiresAt)}</span>
+                  <span className="ig-story-author-time">{formatTimeAgo(activeStory.createdAt)}</span>
                 </div>
               </div>
               <div className="ig-story-header-actions">
@@ -643,6 +665,11 @@ export function StoryStrip() {
                   controls
                   autoPlay
                   playsInline
+                  onEnded={() =>
+                    activeIndex + 1 < viewerStories.length
+                      ? setActiveIndex((prev) => prev + 1)
+                      : setActiveIndex(-1)
+                  }
                   className="ig-story-media"
                 />
               ) : (

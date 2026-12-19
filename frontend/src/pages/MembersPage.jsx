@@ -27,6 +27,7 @@ export function MembersPage() {
 
   const [createOpen, setCreateOpen] = useState(false)
   const [qrModalOpen, setQrModalOpen] = useState(false)
+  const [photoPreview, setPhotoPreview] = useState(null)
   const [editTarget, setEditTarget] = useState(null)
   const [credentialsTarget, setCredentialsTarget] = useState(null)
   const [credUsername, setCredUsername] = useState('')
@@ -333,11 +334,27 @@ export function MembersPage() {
               <div key={r.id} className="mobile-feed-card">
                 <div className="mobile-feed-head">
                   <div className="duty-person-main">
-                    <MemberAvatar
-                      name={r.fullName}
-                      tone={r.status === 'ACTIVE' ? 'cooking' : 'neutral'}
-                      size={34}
-                    />
+                    {r.profilePhoto ? (
+                      <button
+                        type="button"
+                        onClick={() => setPhotoPreview({ name: r.fullName, src: r.profilePhoto })}
+                        style={{ background: 'transparent', border: 0, padding: 0, cursor: 'pointer', display: 'inline-flex' }}
+                        aria-label={`View photo of ${r.fullName}`}
+                      >
+                        <MemberAvatar
+                          name={r.fullName}
+                          src={r.profilePhoto}
+                          tone={r.status === 'ACTIVE' ? 'cooking' : 'neutral'}
+                          size={34}
+                        />
+                      </button>
+                    ) : (
+                      <MemberAvatar
+                        name={r.fullName}
+                        tone={r.status === 'ACTIVE' ? 'cooking' : 'neutral'}
+                        size={34}
+                      />
+                    )}
                     <div>
                       <div style={{ fontWeight: 700, fontSize: 'var(--text-base)' }}>
                         {r.fullName}
@@ -429,11 +446,27 @@ export function MembersPage() {
                   header: 'Full Name',
                   render: (r) => (
                     <div className="row-wrap" style={{ gap: '0.5rem' }}>
-                      <MemberAvatar
-                        name={r.fullName}
-                        tone={r.status === 'ACTIVE' ? 'cooking' : 'neutral'}
-                        size={28}
-                      />
+                      {r.profilePhoto ? (
+                        <button
+                          type="button"
+                          onClick={() => setPhotoPreview({ name: r.fullName, src: r.profilePhoto })}
+                          style={{ background: 'transparent', border: 0, padding: 0, cursor: 'pointer', display: 'inline-flex' }}
+                          aria-label={`View photo of ${r.fullName}`}
+                        >
+                          <MemberAvatar
+                            name={r.fullName}
+                            src={r.profilePhoto}
+                            tone={r.status === 'ACTIVE' ? 'cooking' : 'neutral'}
+                            size={28}
+                          />
+                        </button>
+                      ) : (
+                        <MemberAvatar
+                          name={r.fullName}
+                          tone={r.status === 'ACTIVE' ? 'cooking' : 'neutral'}
+                          size={28}
+                        />
+                      )}
                       <span style={{ fontWeight: 500 }}>{r.fullName}</span>
                     </div>
                   ),
@@ -697,6 +730,33 @@ export function MembersPage() {
           />
         </form>
       </Modal>
+
+      {photoPreview && (
+        <div
+          className="ig-story-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Photo of ${photoPreview.name}`}
+          onClick={() => setPhotoPreview(null)}
+        >
+          <div className="ig-story-frame" onClick={(e) => e.stopPropagation()}>
+            <div className="ig-story-header">
+              <span className="ig-story-author-name">{photoPreview.name}</span>
+              <button
+                type="button"
+                className="ig-story-icon-btn"
+                onClick={() => setPhotoPreview(null)}
+                aria-label="Close photo viewer"
+              >
+                ×
+              </button>
+            </div>
+            <div className="ig-story-stage">
+              <img src={photoPreview.src} alt={photoPreview.name} className="ig-story-media" />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

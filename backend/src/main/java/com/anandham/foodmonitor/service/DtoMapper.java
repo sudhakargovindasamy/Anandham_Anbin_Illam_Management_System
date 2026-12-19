@@ -60,7 +60,8 @@ public class DtoMapper {
                 member.getStatus(),
                 member.getDeactivatedAt(),
                 linkedUser != null ? linkedUser.getUsername() : null,
-                linkedUser != null);
+                linkedUser != null,
+                linkedUser != null ? linkedUser.getProfilePhoto() : null);
     }
 
     public CookingAssignmentDto toCookingDto(CookingAssignment assignment) {

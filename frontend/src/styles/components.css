@@ -2729,6 +2729,19 @@ label.row-wrap:has(input[type='checkbox']) > span {
   width: 100%;
 }
 
+.ig-story-progress-fill.is-animating-15s {
+  animation: ig-story-fill 15s linear forwards;
+}
+
+@keyframes ig-story-fill {
+  from {
+    width: 0%;
+  }
+  to {
+    width: 100%;
+  }
+}
+
 .ig-story-header {
   position: absolute;
   top: calc(20px + env(safe-area-inset-top, 0px));

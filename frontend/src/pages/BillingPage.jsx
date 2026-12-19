@@ -817,62 +817,64 @@ export function BillingPage() {
           )}
 
           <div className="grid-two-col">
-            <SelectField
-              label="Category *"
-              name="category"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              required
-            >
-              {BILL_CATEGORIES.map((cat) => (
-                <option key={cat.value} value={cat.value}>
-                  {cat.label}
-                </option>
-              ))}
-            </SelectField>
-            <SelectField
-              label="Shop Name *"
-              name="shopChoice"
-              value={shopChoice}
-              onChange={(e) => {
-                const next = e.target.value
-                setShopChoice(next)
-                setVendorName(next === 'OTHER' ? '' : next)
-              }}
-              required
-            >
-              {shopOptions.map((shop) => (
-                <option key={shop} value={shop}>
-                  {shop}
-                </option>
-              ))}
-              <option value="OTHER">Other (Enter shop name)</option>
-            </SelectField>
+            <div className="stack-sm">
+              <SelectField
+                label="Category *"
+                name="category"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                required
+              >
+                {BILL_CATEGORIES.map((cat) => (
+                  <option key={cat.value} value={cat.value}>
+                    {cat.label}
+                  </option>
+                ))}
+              </SelectField>
+              {category === 'OTHER' && (
+                <InputField
+                  label="Specify Category *"
+                  name="customCategory"
+                  value={customCategory}
+                  onChange={(e) => setCustomCategory(e.target.value)}
+                  placeholder="e.g., Cleaning Supplies, Vessels, Repair, Festival..."
+                  maxLength={120}
+                  required
+                />
+              )}
+            </div>
+            <div className="stack-sm">
+              <SelectField
+                label="Shop Name *"
+                name="shopChoice"
+                value={shopChoice}
+                onChange={(e) => {
+                  const next = e.target.value
+                  setShopChoice(next)
+                  setVendorName(next === 'OTHER' ? '' : next)
+                }}
+                required
+              >
+                {shopOptions.map((shop) => (
+                  <option key={shop} value={shop}>
+                    {shop}
+                  </option>
+                ))}
+                <option value="OTHER">Other (Enter shop name)</option>
+              </SelectField>
+              {shopChoice === 'OTHER' && (
+                <InputField
+                  label="Custom Shop Name *"
+                  name="vendorName"
+                  value={vendorName}
+                  onChange={(e) => setVendorName(e.target.value)}
+                  placeholder="Enter shop name"
+                  maxLength={160}
+                  required
+                />
+              )}
+            </div>
           </div>
-
-          {shopChoice === 'OTHER' && (
-            <InputField
-              label="Custom Shop Name *"
-              name="vendorName"
-              value={vendorName}
-              onChange={(e) => setVendorName(e.target.value)}
-              placeholder="Enter shop name"
-              maxLength={160}
-              required
-            />
-          )}
-
-          {category === 'OTHER' && (
-            <InputField
-              label="Specify Category *"
-              name="customCategory"
-              value={customCategory}
-              onChange={(e) => setCustomCategory(e.target.value)}
-              placeholder="e.g., Cleaning Supplies, Vessels, Repair, Festival..."
-              maxLength={120}
-              required
-            />
-          )}
 
           <div className="grid-two-col">
             <div className="grid-two-col" style={{ gap: 'var(--space-3)' }}>
