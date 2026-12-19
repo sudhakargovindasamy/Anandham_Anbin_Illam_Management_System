@@ -12,9 +12,7 @@
       (function () {
         try {
           var saved = localStorage.getItem('anandham_theme');
-          var theme = saved === 'dark' || saved === 'light'
-            ? saved
-            : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+          var theme = saved === 'dark' || saved === 'light' ? saved : 'light';
           document.documentElement.setAttribute('data-theme', theme);
           document.documentElement.style.colorScheme = theme;
           var meta = document.querySelector('meta[name="theme-color"]');
