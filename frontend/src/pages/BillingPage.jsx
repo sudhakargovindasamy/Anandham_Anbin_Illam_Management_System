@@ -118,6 +118,8 @@ export function BillingPage() {
   const [myBills, setMyBills] = useState([])
   const [adminBills, setAdminBills] = useState([])
   const [analytics, setAnalytics] = useState(null)
+  const [storageStatus, setStorageStatus] = useState(null)
+  const [cleanupBusy, setCleanupBusy] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [feedback, setFeedback] = useState('')
@@ -146,7 +148,7 @@ export function BillingPage() {
     setLoading(true)
     setError('')
     try {
-      const [myData, listData, analyticsData] = await Promise.all([
+      const [myData, listData, analyticsData, storageData] = await Promise.all([
         billsApi.my().catch(() => []),
         isAdmin
           ? billsApi.list({
@@ -156,11 +158,13 @@ export function BillingPage() {
             })
           : Promise.resolve([]),
         isAdmin ? billsApi.analytics(selectedMonth || undefined) : Promise.resolve(null),
+        isAdmin ? billsApi.storageStatus().catch(() => null) : Promise.resolve(null),
       ])
       setMyBills(myData || [])
       if (isAdmin) {
         setAdminBills(listData || [])
         setAnalytics(analyticsData)
+        setStorageStatus(storageData)
       }
     } catch (err) {
       setError(formatApiError(err, 'Failed to load billing records'))
@@ -246,6 +250,11 @@ export function BillingPage() {
     event.preventDefault()
     setError('')
     setFeedback('')
+
+    if (!receiptImage) {
+      setError('Receipt photo is mandatory. Please upload a receipt image before submitting.')
+      return
+    }
 
     const isoBillDate = dmyToIso(billDate)
     if (!isoBillDate) {
@@ -356,6 +365,36 @@ export function BillingPage() {
     URL.revokeObjectURL(url)
   }
 
+  const handleCleanupReceipts = async () => {
+    const label = selectedMonth || 'previous months'
+    if (!window.confirm(`Delete stored receipt photos for ${label}? Totals and bill records remain saved.`)) {
+      return
+    }
+    setCleanupBusy(true)
+    setError('')
+    setFeedback('')
+    try {
+      const result = await billsApi.cleanupReceipts(selectedMonth || undefined)
+      setFeedback(`Cleared ${result?.clearedCount ?? 0} receipt photo(s) for ${label}.`)
+      await loadData()
+    } catch (err) {
+      setError(formatApiError(err, 'Unable to clear receipt photos'))
+    } finally {
+      setCleanupBusy(false)
+    }
+  }
+
+  const billsByDate = useMemo(() => {
+    const map = new Map()
+    const sorted = [...adminBills].sort((a, b) => a.billDate.localeCompare(b.billDate))
+    for (const bill of sorted) {
+      const key = bill.billDate || 'Unknown'
+      if (!map.has(key)) map.set(key, [])
+      map.get(key).push(bill)
+    }
+    return Array.from(map.entries())
+  }, [adminBills])
+
   const kpiItems = useMemo(() => {
     if (!isAdmin) return []
     const monthlySpend = analytics?.verifiedTotal ?? analytics?.monthTotal ?? 0
@@ -432,6 +471,49 @@ export function BillingPage() {
         </p>
       </div>
 
+      {isAdmin && billsByDate.length > 0 && (
+        <div className="print-only bill-print-report">
+          {billsByDate.map(([date, bills]) => {
+            const dayVerified = bills
+              .filter((b) => b.status === 'VERIFIED')
+              .reduce((sum, b) => sum + Number(b.totalAmount || 0), 0)
+            const dayUnverified = bills
+              .filter((b) => b.status !== 'VERIFIED')
+              .reduce((sum, b) => sum + Number(b.totalAmount || 0), 0)
+            return (
+              <section key={date} className="bill-print-day">
+                <div className="bill-print-day-head">
+                  <strong>{formatDmyDate(date)}</strong>
+                  <span>
+                    Verified: {formatInr(dayVerified)} · Unverified: {formatInr(dayUnverified)}
+                  </span>
+                </div>
+                <div className="bill-print-grid">
+                  {bills.map((b) => (
+                    <div key={b.id} className="bill-print-item">
+                      {b.receiptImage && (
+                        <img
+                          src={b.receiptImage}
+                          alt={`Receipt ${b.vendorName}`}
+                          className="bill-print-photo"
+                        />
+                      )}
+                      <div className="bill-print-meta">
+                        <strong>{b.vendorName}</strong>
+                        <span>{categoryLabel(b.category)}</span>
+                        <span>
+                          {formatCsvTime(b.createdAt)} · {formatInr(b.totalAmount)} ({b.status})
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )
+          })}
+        </div>
+      )}
+
       <div className="page-header no-print">
         <div>
           <h1 className="page-title">Billing &amp; Expense Analytics</h1>
@@ -460,9 +542,27 @@ export function BillingPage() {
               <Icon name="printer" size={16} />
               <span>Print Report</span>
             </Button>
+            <Button
+              variant="secondary"
+              onClick={handleCleanupReceipts}
+              disabled={cleanupBusy}
+            >
+              <span>{cleanupBusy ? 'Clearing...' : 'Clear Photos'}</span>
+            </Button>
           </div>
         )}
       </div>
+
+      {isAdmin && storageStatus?.alertTriggered && (
+        <Alert tone="error">
+          Database storage alert: {storageStatus.usedMb} MB used out of {storageStatus.limitMb} MB (exceeds {storageStatus.alertThresholdMb} MB threshold). Print the monthly report and clear old receipt photos to free space.
+        </Alert>
+      )}
+      {isAdmin && storageStatus && !storageStatus.alertTriggered && (
+        <div className="no-print" style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)' }}>
+          Database storage: {storageStatus.usedMb} MB / {storageStatus.limitMb} MB (alert at {storageStatus.alertThresholdMb} MB). Receipts cleared monthly; bill records purged after 3 months.
+        </div>
+      )}
 
       <Alert tone="error" onDismiss={() => setError('')}>
         {error}

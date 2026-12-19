@@ -188,4 +188,9 @@ export const billsApi = {
       body: payload,
     }),
   analytics: (month) => apiRequest(`/api/bills/analytics${buildQuery({ month })}`),
+  storageStatus: () => apiRequest('/api/bills/storage-status'),
+  cleanupReceipts: (month) =>
+    apiRequest(`/api/bills/cleanup-receipts${buildQuery({ month })}`, {
+      method: 'POST',
+    }),
 }

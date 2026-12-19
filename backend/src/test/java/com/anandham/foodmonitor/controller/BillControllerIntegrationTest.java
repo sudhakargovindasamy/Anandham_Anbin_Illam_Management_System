@@ -117,7 +117,8 @@ class BillControllerIntegrationTest {
                                 "vendorName", "Sri Murugan Flour Mill",
                                 "category", "FLOUR_GRAINS",
                                 "totalAmount", 300.00,
-                                "itemsSummary", "Wheat flour 10kg"))))
+                                "itemsSummary", "Wheat flour 10kg",
+                                "receiptImage", SAMPLE_PNG_DATA_URI))))
                 .andExpect(status().isCreated())
                 .andReturn();
         long bill2Id = objectMapper.readTree(bill2Res.getResponse().getContentAsString()).get("id").asLong();
@@ -129,7 +130,8 @@ class BillControllerIntegrationTest {
                                 "billDate", today.toString(),
                                 "vendorName", "Indane Gas Agency",
                                 "category", "GAS_UTILITIES",
-                                "totalAmount", 900.00))))
+                                "totalAmount", 900.00,
+                                "receiptImage", SAMPLE_PNG_DATA_URI))))
                 .andExpect(status().isCreated())
                 .andReturn();
         long bill3Id = objectMapper.readTree(bill3Res.getResponse().getContentAsString()).get("id").asLong();

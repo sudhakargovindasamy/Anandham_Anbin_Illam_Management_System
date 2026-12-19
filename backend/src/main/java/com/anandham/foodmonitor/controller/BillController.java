@@ -4,6 +4,7 @@ import com.anandham.foodmonitor.dto.BillAnalyticsDto;
 import com.anandham.foodmonitor.dto.BillRecordDto;
 import com.anandham.foodmonitor.dto.CreateBillRequest;
 import com.anandham.foodmonitor.dto.ReviewBillRequest;
+import com.anandham.foodmonitor.dto.StorageStatusDto;
 import com.anandham.foodmonitor.entity.BillCategory;
 import com.anandham.foodmonitor.entity.BillStatus;
 import com.anandham.foodmonitor.service.BillService;
@@ -11,6 +12,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -71,5 +73,20 @@ public class BillController {
     public ResponseEntity<BillAnalyticsDto> getAnalytics(
             @RequestParam(required = false) String month) {
         return ResponseEntity.ok(billService.getAnalytics(month));
+    }
+
+    @GetMapping("/storage-status")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Get database storage usage and 400 MB alert status (ADMIN only)")
+    public ResponseEntity<StorageStatusDto> getStorageStatus() {
+        return ResponseEntity.ok(billService.getStorageStatus());
+    }
+
+    @PostMapping("/cleanup-receipts")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Clear stored receipt images for a month after report export (ADMIN only)")
+    public ResponseEntity<Map<String, Integer>> cleanupReceipts(
+            @RequestParam(required = false) String month) {
+        return ResponseEntity.ok(Map.of("clearedCount", billService.cleanupReceiptImagesForMonth(month)));
     }
 }
