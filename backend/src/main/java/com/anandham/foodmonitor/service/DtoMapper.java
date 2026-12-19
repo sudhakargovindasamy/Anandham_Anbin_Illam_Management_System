@@ -162,6 +162,10 @@ public class DtoMapper {
     }
 
     public BillRecordDto toBillRecordDto(BillRecord bill) {
+        return toBillRecordDto(bill, bill.getReceiptImage());
+    }
+
+    public BillRecordDto toBillRecordDto(BillRecord bill, String receiptImageOverride) {
         String uploaderName = bill.getUploadedByMember() != null
                 ? bill.getUploadedByMember().getFullName()
                 : bill.getUploadedByUser().getUsername();
@@ -174,7 +178,7 @@ public class DtoMapper {
                 bill.getTotalAmount(),
                 bill.getItemsSummary(),
                 bill.getOcrRawText(),
-                bill.getReceiptImage(),
+                receiptImageOverride,
                 bill.getStatus(),
                 bill.getAdminNotes(),
                 bill.getUploadedByUser().getUsername(),

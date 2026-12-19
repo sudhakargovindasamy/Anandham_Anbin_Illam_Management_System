@@ -11,6 +11,7 @@ import com.anandham.foodmonitor.entity.MemberStatus;
 import com.anandham.foodmonitor.entity.Role;
 import com.anandham.foodmonitor.entity.RoleName;
 import com.anandham.foodmonitor.entity.User;
+import com.anandham.foodmonitor.repository.BillReceiptImageRepository;
 import com.anandham.foodmonitor.repository.BillRecordRepository;
 import com.anandham.foodmonitor.repository.MemberRepository;
 import com.anandham.foodmonitor.repository.RoleRepository;
@@ -54,6 +55,9 @@ class BillControllerIntegrationTest {
 
     @Autowired
     private UserRepository userRepository;
+
+    @Autowired
+    private BillReceiptImageRepository billReceiptImageRepository;
 
     @Autowired
     private BillRecordRepository billRecordRepository;
@@ -245,6 +249,7 @@ class BillControllerIntegrationTest {
     }
 
     private void cleanData() {
+        billReceiptImageRepository.deleteAll();
         billRecordRepository.deleteAll();
         userRepository.findAll().stream()
                 .filter(u -> !"testadmin".equalsIgnoreCase(u.getUsername()))

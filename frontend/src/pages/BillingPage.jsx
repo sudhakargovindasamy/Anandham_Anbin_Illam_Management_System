@@ -14,7 +14,7 @@ import { useAuth } from '../hooks/useAuth'
 import { billsApi } from '../services/api'
 import { formatApiError } from '../services/apiClient'
 import { formatTimestamp, todayIsoDate } from '../utils/date'
-import { BILL_CATEGORIES, prepareReceiptImage, scanReceiptWithOcr } from '../utils/ocr'
+import { BILL_CATEGORIES, prepareReceiptImage } from '../utils/ocr'
 
 const DEFAULT_SHOP_OPTIONS = [
   'Shop 1 (Update name)',
@@ -120,6 +120,11 @@ export function BillingPage() {
   const [analytics, setAnalytics] = useState(null)
   const [storageStatus, setStorageStatus] = useState(null)
   const [cleanupBusy, setCleanupBusy] = useState(false)
+  const [cleanupModalOpen, setCleanupModalOpen] = useState(false)
+  const [cleanupFrom, setCleanupFrom] = useState('')
+  const [cleanupTo, setCleanupTo] = useState('')
+  const [cleanupMode, setCleanupMode] = useState('RECEIPTS')
+  const [cleanupConfirmed, setCleanupConfirmed] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [feedback, setFeedback] = useState('')
@@ -131,12 +136,10 @@ export function BillingPage() {
   const [category, setCategory] = useState('GROCERIES')
   const [totalAmount, setTotalAmount] = useState('')
   const [itemsSummary, setItemsSummary] = useState('')
-  const [ocrRawText, setOcrRawText] = useState('')
   const [receiptImage, setReceiptImage] = useState('')
-  const [ocrScanning, setOcrScanning] = useState(false)
-  const [ocrStatusText, setOcrStatusText] = useState('')
+  const [receiptSizeKb, setReceiptSizeKb] = useState(0)
+  const [compressingImage, setCompressingImage] = useState(false)
   const [submitting, setSubmitting] = useState(false)
-  const [showRawOcr, setShowRawOcr] = useState(false)
 
   // Inspect / Review modal state
   const [inspectBill, setInspectBill] = useState(null)
@@ -190,47 +193,19 @@ export function BillingPage() {
 
     setError('')
     setFeedback('')
-    setOcrScanning(true)
-    setOcrStatusText('Preparing receipt image...')
+    setCompressingImage(true)
 
     try {
       const compressed = await prepareReceiptImage(file)
+      const approxBytes = Math.round(((compressed.split(',')[1] || '').length * 3) / 4)
+      const sizeKb = Math.max(1, Math.round(approxBytes / 1024))
       setReceiptImage(compressed)
-      setOcrStatusText('Scanning receipt with OCR...')
-
-      const extracted = await scanReceiptWithOcr(
-        compressed,
-        ({ progress }) => {
-          if (progress !== null) {
-            setOcrStatusText(`Scanning receipt with OCR... ${progress}%`)
-          }
-        },
-        today
-      )
-
-      if (extracted.vendorName) {
-        const matched = DEFAULT_SHOP_OPTIONS.find(
-          (shop) => shop.toLowerCase() === extracted.vendorName.trim().toLowerCase()
-        )
-        if (matched) {
-          setShopChoice(matched)
-          setVendorName(matched)
-        } else {
-          setShopChoice('OTHER')
-          setVendorName(extracted.vendorName)
-        }
-      }
-      if (extracted.totalAmount) setTotalAmount(extracted.totalAmount)
-      if (extracted.billDate) setBillDate(isoToDmy(extracted.billDate) || isoToDmy(today))
-      if (extracted.category) setCategory(extracted.category)
-      if (extracted.itemsSummary) setItemsSummary(extracted.itemsSummary)
-      setOcrRawText(extracted.ocrRawText || '')
-      setFeedback('OCR scan complete. Review and edit the extracted fields before submitting.')
+      setReceiptSizeKb(sizeKb)
+      setFeedback(`Receipt photo compressed to ${sizeKb} KB and ready to submit.`)
     } catch (err) {
-      setError(formatApiError(err, 'Unable to scan receipt image'))
+      setError(formatApiError(err, 'Unable to process receipt image'))
     } finally {
-      setOcrScanning(false)
-      setOcrStatusText('')
+      setCompressingImage(false)
     }
   }
 
@@ -241,9 +216,8 @@ export function BillingPage() {
     setCategory('GROCERIES')
     setTotalAmount('')
     setItemsSummary('')
-    setOcrRawText('')
     setReceiptImage('')
-    setShowRawOcr(false)
+    setReceiptSizeKb(0)
   }
 
   const handleSubmitBill = async (event) => {
@@ -276,8 +250,8 @@ export function BillingPage() {
         category,
         totalAmount: parsedAmount,
         itemsSummary: itemsSummary.trim() || null,
-        ocrRawText: ocrRawText.trim() || null,
-        receiptImage: receiptImage || null,
+        ocrRawText: null,
+        receiptImage,
       })
       clearUploadForm()
       setFeedback('Bill submitted for admin verification.')
@@ -365,20 +339,58 @@ export function BillingPage() {
     URL.revokeObjectURL(url)
   }
 
-  const handleCleanupReceipts = async () => {
-    const label = selectedMonth || 'previous months'
-    if (!window.confirm(`Delete stored receipt photos for ${label}? Totals and bill records remain saved.`)) {
+  const openCleanupModal = () => {
+    const endDate = new Date()
+    endDate.setMonth(endDate.getMonth() - 1)
+    const startDate = new Date(endDate)
+    startDate.setMonth(startDate.getMonth() - 1)
+    setCleanupFrom(startDate.toISOString().slice(0, 10))
+    setCleanupTo(endDate.toISOString().slice(0, 10))
+    setCleanupMode('RECEIPTS')
+    setCleanupConfirmed(false)
+    setCleanupModalOpen(true)
+  }
+
+  const applyCleanupPreset = (monthsAgo) => {
+    const end = new Date()
+    end.setMonth(end.getMonth() - monthsAgo)
+    const start = new Date(end)
+    start.setMonth(start.getMonth() - 1)
+    setCleanupFrom(start.toISOString().slice(0, 10))
+    setCleanupTo(end.toISOString().slice(0, 10))
+    setCleanupConfirmed(false)
+  }
+
+  const handleCleanupSubmit = async (event) => {
+    event.preventDefault()
+    if (!cleanupFrom || !cleanupTo) {
+      setError('Select both start date and end date.')
+      return
+    }
+    if (cleanupFrom > cleanupTo) {
+      setError('Start date cannot be after end date.')
+      return
+    }
+    if (!cleanupConfirmed) {
+      setError('Confirm permission checkbox before deleting data.')
       return
     }
     setCleanupBusy(true)
     setError('')
     setFeedback('')
     try {
-      const result = await billsApi.cleanupReceipts(selectedMonth || undefined)
-      setFeedback(`Cleared ${result?.clearedCount ?? 0} receipt photo(s) for ${label}.`)
+      const result = await billsApi.cleanupRange({
+        fromDate: cleanupFrom,
+        toDate: cleanupTo,
+        mode: cleanupMode,
+      })
+      const count = result?.affectedCount ?? 0
+      const label = cleanupMode === 'BILLS' ? 'bill record(s)' : 'receipt photo(s)'
+      setCleanupModalOpen(false)
+      setFeedback(`Deleted ${count} ${label} from ${cleanupFrom} to ${cleanupTo}.`)
       await loadData()
     } catch (err) {
-      setError(formatApiError(err, 'Unable to clear receipt photos'))
+      setError(formatApiError(err, 'Unable to clean up database storage'))
     } finally {
       setCleanupBusy(false)
     }
@@ -518,7 +530,7 @@ export function BillingPage() {
         <div>
           <h1 className="page-title">Billing &amp; Expense Analytics</h1>
           <p className="page-subtitle">
-            Scan grocery and kitchen receipts with OCR, verify bills, and track hostel expenses
+            Upload compressed receipt photos, verify bills, and track hostel expenses
           </p>
         </div>
         {isAdmin && (
@@ -542,25 +554,35 @@ export function BillingPage() {
               <Icon name="printer" size={16} />
               <span>Print Report</span>
             </Button>
-            <Button
-              variant="secondary"
-              onClick={handleCleanupReceipts}
-              disabled={cleanupBusy}
-            >
-              <span>{cleanupBusy ? 'Clearing...' : 'Clear Photos'}</span>
+            <Button variant="secondary" onClick={openCleanupModal}>
+              <span>Manage Storage</span>
             </Button>
           </div>
         )}
       </div>
 
       {isAdmin && storageStatus?.alertTriggered && (
-        <Alert tone="error">
-          Database storage alert: {storageStatus.usedMb} MB used out of {storageStatus.limitMb} MB (exceeds {storageStatus.alertThresholdMb} MB threshold). Print the monthly report and clear old receipt photos to free space.
-        </Alert>
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={openCleanupModal}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') openCleanupModal()
+          }}
+          style={{ cursor: 'pointer' }}
+        >
+          <Alert tone="error">
+            <strong>Storage Alert ({storageStatus.usedMb} MB / {storageStatus.limitMb} MB):</strong>{' '}
+            Supabase database crossed {storageStatus.alertThresholdMb} MB. No data will be deleted without your permission.{' '}
+            <span style={{ textDecoration: 'underline', fontWeight: 700 }}>
+              Click here to choose a date range and clean up
+            </span>
+          </Alert>
+        </div>
       )}
       {isAdmin && storageStatus && !storageStatus.alertTriggered && (
         <div className="no-print" style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)' }}>
-          Database storage: {storageStatus.usedMb} MB / {storageStatus.limitMb} MB (alert at {storageStatus.alertThresholdMb} MB). Receipts cleared monthly; bill records purged after 3 months.
+          Supabase storage: {storageStatus.usedMb} MB / {storageStatus.limitMb} MB (alert at {storageStatus.alertThresholdMb} MB). Nothing is deleted automatically without Admin permission.
         </div>
       )}
 
@@ -670,8 +692,8 @@ export function BillingPage() {
       )}
 
       <Card
-        title="Scan & Upload Receipt"
-        subtitle="Capture or upload a Tamil/English receipt photo to auto-fill bill details via in-browser OCR"
+        title="Upload Receipt Photo"
+        subtitle="Take or upload a receipt photo (auto-compressed to KB with clear quality). Receipt photo is mandatory."
         icon="receipt"
         className="no-print"
       >
@@ -689,28 +711,28 @@ export function BillingPage() {
               <Button
                 type="button"
                 variant="secondary"
-                disabled={ocrScanning || submitting}
+                disabled={compressingImage || submitting}
                 onClick={() => fileInputRef.current?.click()}
               >
                 <Icon name="receipt" size={16} />
-                <span>{receiptImage ? 'Rescan / Change Receipt' : 'Scan Receipt Photo'}</span>
+                <span>{receiptImage ? 'Change Receipt Photo' : 'Upload Receipt Photo *'}</span>
               </Button>
               {receiptImage && (
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
-                  disabled={ocrScanning || submitting}
+                  disabled={compressingImage || submitting}
                   onClick={clearUploadForm}
                 >
                   Clear
                 </Button>
               )}
             </div>
-            {ocrScanning && (
+            {compressingImage && (
               <div className="row-wrap" style={{ gap: '0.5rem', fontSize: 'var(--text-xs)', color: 'var(--color-primary-text)', fontWeight: 700 }}>
                 <span className="spinner" aria-hidden="true" />
-                <span>{ocrStatusText || 'Scanning receipt with OCR...'}</span>
+                <span>Compressing receipt image...</span>
               </div>
             )}
           </div>
@@ -720,29 +742,13 @@ export function BillingPage() {
               <img src={receiptImage} alt="Uploaded receipt preview" className="bill-preview-thumb" />
               <div className="stack-sm" style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 700, fontSize: 'var(--text-sm)' }}>
-                  Receipt attached &amp; compressed
+                  Receipt attached ({receiptSizeKb} KB)
                 </div>
                 <div className="field-hint">
-                  Verify the OCR-extracted vendor, date, category, and total below before submitting.
+                  Compressed cleanly to save database space while keeping text sharp. Fill category, shop name, date, and amount below.
                 </div>
-                {ocrRawText && (
-                  <div>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setShowRawOcr((prev) => !prev)}
-                    >
-                      {showRawOcr ? 'Hide OCR Text' : 'View Extracted OCR Text'}
-                    </Button>
-                  </div>
-                )}
               </div>
             </div>
-          )}
-
-          {showRawOcr && ocrRawText && (
-            <pre className="bill-ocr-raw">{ocrRawText}</pre>
           )}
 
           <div className="grid-two-col">
@@ -827,7 +833,7 @@ export function BillingPage() {
           </div>
 
           <div className="row-wrap" style={{ justifyContent: 'flex-end' }}>
-            <Button type="submit" disabled={submitting || ocrScanning}>
+            <Button type="submit" disabled={submitting || compressingImage}>
               {submitting ? 'Submitting...' : 'Submit Bill for Review'}
             </Button>
           </div>
@@ -1194,6 +1200,91 @@ export function BillingPage() {
             )}
           </div>
         )}
+      </Modal>
+
+      <Modal
+        open={cleanupModalOpen}
+        title="Manage Supabase Database Storage"
+        onClose={() => !cleanupBusy && setCleanupModalOpen(false)}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              onClick={() => setCleanupModalOpen(false)}
+              disabled={cleanupBusy}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="storage-cleanup-form"
+              variant="danger"
+              disabled={cleanupBusy || !cleanupConfirmed}
+            >
+              {cleanupBusy ? 'Deleting...' : 'Delete Selected Data'}
+            </Button>
+          </>
+        }
+      >
+        <form id="storage-cleanup-form" className="stack-md" onSubmit={handleCleanupSubmit}>
+          <Alert tone={storageStatus?.alertTriggered ? 'error' : 'info'}>
+            Current usage: <strong>{storageStatus?.usedMb ?? 0} MB</strong> / {storageStatus?.limitMb ?? 500} MB
+            {' '}(alert at {storageStatus?.alertThresholdMb ?? 450} MB). Nothing is deleted automatically without your permission.
+          </Alert>
+
+          <div className="row-wrap" style={{ gap: '0.4rem' }}>
+            <Button type="button" variant="secondary" size="sm" onClick={() => applyCleanupPreset(1)}>
+              Older than 1 Month
+            </Button>
+            <Button type="button" variant="secondary" size="sm" onClick={() => applyCleanupPreset(2)}>
+              Older than 2 Months
+            </Button>
+            <Button type="button" variant="secondary" size="sm" onClick={() => applyCleanupPreset(3)}>
+              Older than 3 Months
+            </Button>
+          </div>
+
+          <div className="grid-two-col">
+            <InputField
+              label="From Date *"
+              name="cleanupFrom"
+              type="date"
+              value={cleanupFrom}
+              onChange={(e) => setCleanupFrom(e.target.value)}
+              required
+            />
+            <InputField
+              label="To Date *"
+              name="cleanupTo"
+              type="date"
+              value={cleanupTo}
+              onChange={(e) => setCleanupTo(e.target.value)}
+              required
+            />
+          </div>
+
+          <SelectField
+            label="What to delete *"
+            name="cleanupMode"
+            value={cleanupMode}
+            onChange={(e) => setCleanupMode(e.target.value)}
+            required
+          >
+            <option value="RECEIPTS">Receipt photos only (keep bill records &amp; totals)</option>
+            <option value="BILLS">Full bill records + receipt photos in selected date range</option>
+          </SelectField>
+
+          <label className="row-wrap" style={{ fontSize: 'var(--text-sm)', cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={cleanupConfirmed}
+              onChange={(e) => setCleanupConfirmed(e.target.checked)}
+            />
+            <span>
+              I approve permanently deleting the selected data ({cleanupFrom || '—'} to {cleanupTo || '—'}) from Supabase.
+            </span>
+          </label>
+        </form>
       </Modal>
     </div>
   )

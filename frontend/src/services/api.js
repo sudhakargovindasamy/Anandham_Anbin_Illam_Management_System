@@ -193,4 +193,8 @@ export const billsApi = {
     apiRequest(`/api/bills/cleanup-receipts${buildQuery({ month })}`, {
       method: 'POST',
     }),
+  cleanupRange: ({ fromDate, toDate, mode }) =>
+    apiRequest(`/api/bills/cleanup${buildQuery({ fromDate, toDate, mode })}`, {
+      method: 'POST',
+    }),
 }

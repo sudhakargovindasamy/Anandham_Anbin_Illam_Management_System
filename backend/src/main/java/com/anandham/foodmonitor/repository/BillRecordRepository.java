@@ -29,4 +29,8 @@ public interface BillRecordRepository extends JpaRepository<BillRecord, Long>, J
     @Modifying
     @Query("DELETE FROM BillRecord b WHERE b.billDate < :cutoff")
     int deleteBillsBefore(@Param("cutoff") LocalDate cutoff);
+
+    @Modifying
+    @Query("DELETE FROM BillRecord b WHERE b.billDate BETWEEN :start AND :end")
+    int deleteBillsInRange(@Param("start") LocalDate start, @Param("end") LocalDate end);
 }

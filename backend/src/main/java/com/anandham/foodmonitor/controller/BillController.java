@@ -11,6 +11,7 @@ import com.anandham.foodmonitor.service.BillService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
@@ -77,16 +78,27 @@ public class BillController {
 
     @GetMapping("/storage-status")
     @PreAuthorize("hasRole('ADMIN')")
-    @Operation(summary = "Get database storage usage and 400 MB alert status (ADMIN only)")
+    @Operation(summary = "Get database storage usage and 450 MB alert status (ADMIN only)")
     public ResponseEntity<StorageStatusDto> getStorageStatus() {
         return ResponseEntity.ok(billService.getStorageStatus());
     }
 
     @PostMapping("/cleanup-receipts")
     @PreAuthorize("hasRole('ADMIN')")
-    @Operation(summary = "Clear stored receipt images for a month after report export (ADMIN only)")
+    @Operation(summary = "Clear stored receipt images for a month with admin permission (ADMIN only)")
     public ResponseEntity<Map<String, Integer>> cleanupReceipts(
             @RequestParam(required = false) String month) {
         return ResponseEntity.ok(Map.of("clearedCount", billService.cleanupReceiptImagesForMonth(month)));
+    }
+
+    @PostMapping("/cleanup")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Delete receipt photos or bill records in a date range with explicit admin approval (ADMIN only)")
+    public ResponseEntity<Map<String, Object>> cleanupByDateRange(
+            @RequestParam LocalDate fromDate,
+            @RequestParam LocalDate toDate,
+            @RequestParam(defaultValue = "RECEIPTS") String mode) {
+        int affected = billService.cleanupByDateRange(fromDate, toDate, mode);
+        return ResponseEntity.ok(Map.of("affectedCount", affected, "mode", mode.toUpperCase()));
     }
 }

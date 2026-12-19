@@ -1,6 +1,6 @@
 const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
 const MAX_UPLOAD_BYTES = 15 * 1024 * 1024
-const MAX_RECEIPT_DATA_URL_BYTES = 400 * 1024
+const MAX_RECEIPT_DATA_URL_BYTES = 240 * 1024
 
 export const BILL_CATEGORIES = [
   { value: 'VEGETABLES', label: 'Vegetables' },
@@ -184,7 +184,7 @@ export function prepareReceiptImage(file) {
 
     img.onload = () => {
       try {
-        const maxDim = 1024
+        const maxDim = 1200
         const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1))
         const targetWidth = Math.max(1, Math.round(img.width * scale))
         const targetHeight = Math.max(1, Math.round(img.height * scale))
@@ -201,9 +201,13 @@ export function prepareReceiptImage(file) {
         ctx.fillRect(0, 0, targetWidth, targetHeight)
         ctx.drawImage(img, 0, 0, targetWidth, targetHeight)
 
+        // Prefer WebP for crisp receipt text at smaller KB size, fallback to JPEG
         let dataUrl = ''
-        for (const quality of [0.82, 0.7, 0.56, 0.44]) {
-          dataUrl = canvas.toDataURL('image/jpeg', quality)
+        const mime = canvas.toDataURL('image/webp', 0.8).startsWith('data:image/webp')
+          ? 'image/webp'
+          : 'image/jpeg'
+        for (const quality of [0.84, 0.76, 0.68, 0.58, 0.48]) {
+          dataUrl = canvas.toDataURL(mime, quality)
           if (dataUrl.length <= MAX_RECEIPT_DATA_URL_BYTES) {
             break
           }

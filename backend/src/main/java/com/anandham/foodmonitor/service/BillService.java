@@ -6,11 +6,13 @@ import com.anandham.foodmonitor.dto.CreateBillRequest;
 import com.anandham.foodmonitor.dto.ReviewBillRequest;
 import com.anandham.foodmonitor.dto.StorageStatusDto;
 import com.anandham.foodmonitor.entity.BillCategory;
+import com.anandham.foodmonitor.entity.BillReceiptImage;
 import com.anandham.foodmonitor.entity.BillRecord;
 import com.anandham.foodmonitor.entity.BillStatus;
 import com.anandham.foodmonitor.entity.User;
 import com.anandham.foodmonitor.exception.BadRequestException;
 import com.anandham.foodmonitor.exception.ResourceNotFoundException;
+import com.anandham.foodmonitor.repository.BillReceiptImageRepository;
 import com.anandham.foodmonitor.repository.BillRecordRepository;
 import com.anandham.foodmonitor.security.CurrentUserService;
 import jakarta.persistence.criteria.Predicate;
@@ -31,15 +33,14 @@ import java.util.TreeMap;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class BillService {
 
-    private static final long STORAGE_ALERT_THRESHOLD_MB = 400L;
-    private static final long STORAGE_LIMIT_MB = 522L;
+    private static final long STORAGE_ALERT_THRESHOLD_MB = 450L;
+    private static final long STORAGE_LIMIT_MB = 500L;
     private static final int MAX_RECEIPT_DATA_URI_LENGTH = 600_000;
     private static final List<String> ALLOWED_IMAGE_PREFIXES = List.of(
             "data:image/jpeg;base64,",
@@ -48,16 +49,19 @@ public class BillService {
             "data:image/webp;base64,");
 
     private final BillRecordRepository billRecordRepository;
+    private final BillReceiptImageRepository billReceiptImageRepository;
     private final CurrentUserService currentUserService;
     private final DtoMapper dtoMapper;
     private final JdbcTemplate jdbcTemplate;
 
     public BillService(
             BillRecordRepository billRecordRepository,
+            BillReceiptImageRepository billReceiptImageRepository,
             CurrentUserService currentUserService,
             DtoMapper dtoMapper,
             JdbcTemplate jdbcTemplate) {
         this.billRecordRepository = billRecordRepository;
+        this.billReceiptImageRepository = billReceiptImageRepository;
         this.currentUserService = currentUserService;
         this.dtoMapper = dtoMapper;
         this.jdbcTemplate = jdbcTemplate;
@@ -81,19 +85,24 @@ public class BillService {
         bill.setTotalAmount(request.totalAmount().setScale(2, RoundingMode.HALF_UP));
         bill.setItemsSummary(trimToNull(request.itemsSummary()));
         bill.setOcrRawText(trimToNull(request.ocrRawText()));
-        bill.setReceiptImage(normalizedImage);
+        bill.setReceiptImage(null);
         bill.setStatus(BillStatus.PENDING_REVIEW);
 
-        return dtoMapper.toBillRecordDto(billRecordRepository.saveAndFlush(bill));
+        BillRecord saved = billRecordRepository.saveAndFlush(bill);
+        BillReceiptImage storedImage = new BillReceiptImage();
+        storedImage.setBill(saved);
+        storedImage.setReceiptImage(normalizedImage);
+        storedImage.setSizeBytes(normalizedImage.length());
+        billReceiptImageRepository.saveAndFlush(storedImage);
+
+        return dtoMapper.toBillRecordDto(saved, normalizedImage);
     }
 
     @Transactional(readOnly = true)
     public List<BillRecordDto> getMyBills() {
         User current = currentUserService.requireCurrentUser();
-        return billRecordRepository.findByUploadedByUserIdOrderByBillDateDescCreatedAtDesc(current.getId())
-                .stream()
-                .map(dtoMapper::toBillRecordDto)
-                .toList();
+        List<BillRecord> bills = billRecordRepository.findByUploadedByUserIdOrderByBillDateDescCreatedAtDesc(current.getId());
+        return mapWithDedicatedImages(bills);
     }
 
     @Transactional(readOnly = true)
@@ -118,8 +127,22 @@ public class BillService {
         };
 
         Sort sort = Sort.by(Sort.Order.desc("billDate"), Sort.Order.desc("createdAt"));
-        return billRecordRepository.findAll(spec, sort).stream()
-                .map(dtoMapper::toBillRecordDto)
+        return mapWithDedicatedImages(billRecordRepository.findAll(spec, sort));
+    }
+
+    private List<BillRecordDto> mapWithDedicatedImages(List<BillRecord> bills) {
+        if (bills.isEmpty()) {
+            return List.of();
+        }
+        List<Long> ids = bills.stream().map(BillRecord::getId).toList();
+        Map<Long, String> imageByBillId = new java.util.HashMap<>();
+        for (BillReceiptImage img : billReceiptImageRepository.findByBillIdIn(ids)) {
+            imageByBillId.put(img.getBill().getId(), img.getReceiptImage());
+        }
+        return bills.stream()
+                .map(bill -> dtoMapper.toBillRecordDto(
+                        bill,
+                        imageByBillId.getOrDefault(bill.getId(), bill.getReceiptImage())))
                 .toList();
     }
 
@@ -293,28 +316,38 @@ public class BillService {
     public int cleanupReceiptImagesForMonth(String month) {
         if (month == null || month.isBlank()) {
             LocalDate firstOfCurrentMonth = LocalDate.now().withDayOfMonth(1);
-            return billRecordRepository.clearReceiptImagesBefore(firstOfCurrentMonth);
+            int dedicated = billReceiptImageRepository.deleteByBillDateBefore(firstOfCurrentMonth);
+            int legacy = billRecordRepository.clearReceiptImagesBefore(firstOfCurrentMonth);
+            return dedicated + legacy;
         }
         YearMonth parsedMonth = parseOptionalMonth(month);
-        return billRecordRepository.clearReceiptImagesInRange(parsedMonth.atDay(1), parsedMonth.atEndOfMonth());
+        int dedicated = billReceiptImageRepository.deleteByBillDateBetween(parsedMonth.atDay(1), parsedMonth.atEndOfMonth());
+        int legacy = billRecordRepository.clearReceiptImagesInRange(parsedMonth.atDay(1), parsedMonth.atEndOfMonth());
+        return dedicated + legacy;
     }
 
     @Transactional
     public int purgeBillsOlderThanMonths(int months) {
         LocalDate cutoff = LocalDate.now().minusMonths(Math.max(1, months));
+        billReceiptImageRepository.deleteByBillDateBefore(cutoff);
         return billRecordRepository.deleteBillsBefore(cutoff);
     }
 
-    @Scheduled(cron = "0 30 2 1 * *")
     @Transactional
-    public void scheduledMonthlyReceiptCleanup() {
-        billRecordRepository.clearReceiptImagesBefore(LocalDate.now().withDayOfMonth(1));
-    }
-
-    @Scheduled(cron = "0 45 2 1 * *")
-    @Transactional
-    public void scheduledThreeMonthBillPurge() {
-        billRecordRepository.deleteBillsBefore(LocalDate.now().minusMonths(3));
+    public int cleanupByDateRange(LocalDate fromDate, LocalDate toDate, String mode) {
+        if (fromDate == null || toDate == null) {
+            throw new BadRequestException("Both fromDate and toDate are required");
+        }
+        if (fromDate.isAfter(toDate)) {
+            throw new BadRequestException("fromDate cannot be after toDate");
+        }
+        if ("BILLS".equalsIgnoreCase(mode)) {
+            billReceiptImageRepository.deleteByBillDateBetween(fromDate, toDate);
+            return billRecordRepository.deleteBillsInRange(fromDate, toDate);
+        }
+        int dedicated = billReceiptImageRepository.deleteByBillDateBetween(fromDate, toDate);
+        int legacy = billRecordRepository.clearReceiptImagesInRange(fromDate, toDate);
+        return dedicated + legacy;
     }
 
     private String trimToNull(String value) {
