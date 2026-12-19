@@ -30,8 +30,18 @@ export function LoginPage() {
   const [memberCode, setMemberCode] = useState('')
 
   const [submitting, setSubmitting] = useState(false)
+  const [slowSubmit, setSlowSubmit] = useState(false)
   const [error, setError] = useState('')
   const [successMsg, setSuccessMsg] = useState('')
+
+  useEffect(() => {
+    if (!submitting) {
+      setSlowSubmit(false)
+      return undefined
+    }
+    const timer = window.setTimeout(() => setSlowSubmit(true), 3000)
+    return () => window.clearTimeout(timer)
+  }, [submitting])
 
   const [introPhase, setIntroPhase] = useState(() => {
     if (
@@ -412,11 +422,13 @@ export function LoginPage() {
           >
             {error ||
               successMsg ||
-              (litDetents === 8
-                ? isSignUp
-                  ? 'Ready to send request to admin.'
-                  : 'Credentials ready to unlock.'
-                : '')}
+              (submitting && slowSubmit
+                ? 'Waking up server, please wait...'
+                : litDetents === 8
+                  ? isSignUp
+                    ? 'Ready to send request to admin.'
+                    : 'Credentials ready to unlock.'
+                  : '')}
           </p>
 
           <button type="submit" className="porcelain-submit" disabled={submitting}>

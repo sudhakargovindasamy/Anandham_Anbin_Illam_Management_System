@@ -59,12 +59,7 @@ export function AuthProvider({ children }) {
     const response = await authApi.login(credentials)
     setStoredToken(response.token)
     setUser(response.user)
-    if (response.user?.memberId) {
-      notificationsApi
-        .my()
-        .then((notifData) => setUnreadCount(notifData?.unreadCount || 0))
-        .catch(() => {})
-    } else {
+    if (!response.user?.memberId) {
       setUnreadCount(0)
     }
     return response.user
