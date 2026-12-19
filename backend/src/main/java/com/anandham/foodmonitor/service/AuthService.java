@@ -23,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AuthService {
 
+    private static final String DEFAULT_INITIAL_PASSWORD = "Password@123";
     private static final int MAX_PHOTO_DATA_URI_LENGTH = 350_000;
     private static final List<String> ALLOWED_IMAGE_PREFIXES = List.of(
             "data:image/jpeg;base64,",
@@ -49,7 +50,7 @@ public class AuthService {
         this.dtoMapper = dtoMapper;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public LoginResponse login(LoginRequest request) {
         String identifier = request.username().trim();
         User user = userRepository.findByMemberMemberCodeIgnoreCase(identifier)
@@ -66,13 +67,15 @@ public class AuthService {
             throw new DisabledException("Account is disabled");
         }
 
+        user = ensureDefaultPasswordFlag(user);
         String token = jwtTokenService.generateToken(user);
         return new LoginResponse(token, "Bearer", jwtTokenService.getExpirationSeconds(), dtoMapper.toUserProfile(user));
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public UserProfileDto getCurrentUserProfile() {
-        return dtoMapper.toUserProfile(currentUserService.requireCurrentUser());
+        User current = ensureDefaultPasswordFlag(currentUserService.requireCurrentUser());
+        return dtoMapper.toUserProfile(current);
     }
 
     @Transactional
@@ -81,12 +84,25 @@ public class AuthService {
         if (!passwordEncoder.matches(request.currentPassword(), current.getPasswordHash())) {
             throw new BadRequestException("Current password is incorrect");
         }
+        if (DEFAULT_INITIAL_PASSWORD.equals(request.newPassword())) {
+            throw new BadRequestException("New password cannot be the default initial password");
+        }
         if (passwordEncoder.matches(request.newPassword(), current.getPasswordHash())) {
             throw new BadRequestException("New password must be different from the current password");
         }
         current.setPasswordHash(passwordEncoder.encode(request.newPassword()));
         current.setMustChangePassword(false);
         userRepository.save(current);
+    }
+
+    private User ensureDefaultPasswordFlag(User user) {
+        if (user.getMember() != null
+                && !user.isMustChangePassword()
+                && passwordEncoder.matches(DEFAULT_INITIAL_PASSWORD, user.getPasswordHash())) {
+            user.setMustChangePassword(true);
+            return userRepository.save(user);
+        }
+        return user;
     }
 
     @Transactional

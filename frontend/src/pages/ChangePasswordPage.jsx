@@ -24,6 +24,10 @@ export function ChangePasswordPage() {
     setError('')
     setSuccess('')
 
+    if (newPassword === 'Password@123') {
+      setError('New password cannot be the default initial password.')
+      return
+    }
     if (newPassword !== confirmPassword) {
       setError('New password and confirmation do not match.')
       return

@@ -221,6 +221,33 @@ class AuthAndSecurityIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "currentPassword", "MemberPass123!",
+                                "newPassword", "Password@123"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("New password cannot be the default initial password"));
+
+        // Existing member still holding default initial password must be flagged to change it
+        memberUser.setPasswordHash(passwordEncoder.encode("Password@123"));
+        memberUser.setMustChangePassword(false);
+        userRepository.save(memberUser);
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "username", "ANF-SEC-01",
+                                "password", "Password@123"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.mustChangePassword").value(true));
+
+        // Restore original test password for remaining assertions
+        memberUser.setPasswordHash(passwordEncoder.encode("MemberPass123!"));
+        memberUser.setMustChangePassword(false);
+        userRepository.save(memberUser);
+
+        mockMvc.perform(post("/api/auth/change-password")
+                        .header("Authorization", "Bearer " + memberToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "currentPassword", "MemberPass123!",
                                 "newPassword", "MemberPass123!"))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("New password must be different from the current password"));
