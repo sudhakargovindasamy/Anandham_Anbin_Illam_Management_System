@@ -1,5 +1,5 @@
 const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
-const MAX_UPLOAD_BYTES = 15 * 1024 * 1024
+const MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 const MAX_RECEIPT_DATA_URL_BYTES = 240 * 1024
 
 export const BILL_CATEGORIES = [
@@ -175,7 +175,7 @@ export function prepareReceiptImage(file) {
       return
     }
     if (file.size > MAX_UPLOAD_BYTES) {
-      reject(new Error('Receipt image is too large. Please select one under 15 MB.'))
+      reject(new Error('Image is too large. Please select one under 25 MB.'))
       return
     }
 

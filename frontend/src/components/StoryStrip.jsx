@@ -86,6 +86,7 @@ export function StoryStrip() {
   const [draftCaption, setDraftCaption] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [viewerStories, setViewerStories] = useState([])
   const [activeIndex, setActiveIndex] = useState(-1)
 
   const stopCamera = useCallback(() => {
@@ -271,13 +272,13 @@ export function StoryStrip() {
 
     try {
       if (file.type.startsWith('video/')) {
-        if (file.size > 1_550_000) {
-          setError('Please choose a short video under 1.5 MB (trimmed clip) to keep storage fast.')
+        if (file.size > 25 * 1024 * 1024) {
+          setError('Please select a video under 25 MB.')
           return
         }
         const dataUrl = await blobToDataUrl(file)
         if (dataUrl.length > MAX_VIDEO_DATA_URI_CHARS) {
-          setError('Video file is too large after encoding. Keep videos under 1.5 MB.')
+          setError('Browser cannot compress a large video for DB storage yet. Record a 10s live clip or upload a trimmed clip.')
           return
         }
         setDraftType('video')
@@ -318,7 +319,33 @@ export function StoryStrip() {
     }
   }
 
-  const activeStory = activeIndex >= 0 ? stories[activeIndex] || null : null
+  // Group stories by author just like Instagram (own stories live under "Your story")
+  const myStories = stories.filter((s) => s.userId === user?.userId)
+  const otherGroups = []
+  const groupMap = new Map()
+  for (const s of stories) {
+    if (s.userId === user?.userId) continue
+    if (!groupMap.has(s.userId)) {
+      const group = {
+        userId: s.userId,
+        authorName: s.authorName,
+        authorRole: s.authorRole,
+        authorPhoto: s.authorPhoto,
+        items: [],
+      }
+      groupMap.set(s.userId, group)
+      otherGroups.push(group)
+    }
+    groupMap.get(s.userId).items.push(s)
+  }
+
+  const openViewerForGroup = (items) => {
+    if (!items || items.length === 0) return
+    setViewerStories(items)
+    setActiveIndex(0)
+  }
+
+  const activeStory = activeIndex >= 0 ? viewerStories[activeIndex] || null : null
   const activeIsVideo = activeStory?.mediaData?.startsWith('data:video/')
   const currentFilterCss = STORY_FILTERS.find((f) => f.id === selectedFilter)?.css || 'none'
 
@@ -327,7 +354,14 @@ export function StoryStrip() {
     setBusy(true)
     try {
       await storiesApi.remove(activeStory.id)
-      setActiveIndex(-1)
+      const remaining = viewerStories.filter((s) => s.id !== activeStory.id)
+      if (remaining.length === 0) {
+        setViewerStories([])
+        setActiveIndex(-1)
+      } else {
+        setViewerStories(remaining)
+        setActiveIndex((prev) => Math.min(prev, remaining.length - 1))
+      }
       await loadStories()
     } catch (err) {
       setError(formatApiError(err, 'Unable to delete story'))
@@ -356,42 +390,56 @@ export function StoryStrip() {
         aria-label="Capture story with device camera"
       />
       <div className="story-strip" role="list" aria-label="Hostel stories">
-        <button
-          type="button"
-          className="story-bubble story-add-btn"
-          onClick={openComposer}
-          disabled={busy}
-          role="listitem"
-        >
-          <span className="story-ring story-ring-add">
-            <MemberAvatar
-              name={user?.fullName || user?.username}
-              src={user?.profilePhoto}
-              tone="neutral"
-              size={44}
-            />
-            <span className="story-plus-badge" aria-hidden="true">+</span>
-          </span>
-          <span className="story-name">Your story</span>
-        </button>
-
-        {stories.map((story, idx) => (
+        <div className="story-bubble story-add-btn" role="listitem">
           <button
-            key={story.id}
+            type="button"
+            className="story-bubble-hit"
+            onClick={() => (myStories.length > 0 ? openViewerForGroup(myStories) : openComposer())}
+            disabled={busy}
+            aria-label={myStories.length > 0 ? 'View your story' : 'Add your story'}
+          >
+            <span className={`story-ring ${myStories.length > 0 ? 'story-ring-active' : 'story-ring-add'}`}>
+              <MemberAvatar
+                name={user?.fullName || user?.username}
+                src={user?.profilePhoto}
+                tone={isAdmin ? 'cooking' : 'neutral'}
+                size={44}
+              />
+            </span>
+          </button>
+          <button
+            type="button"
+            className="story-plus-badge"
+            onClick={(e) => {
+              e.stopPropagation()
+              openComposer()
+            }}
+            disabled={busy}
+            aria-label="Add new story"
+            title="Add new story"
+          >
+            +
+          </button>
+          <span className="story-name">Your story</span>
+        </div>
+
+        {otherGroups.map((group) => (
+          <button
+            key={group.userId}
             type="button"
             className="story-bubble"
-            onClick={() => setActiveIndex(idx)}
+            onClick={() => openViewerForGroup(group.items)}
             role="listitem"
           >
             <span className="story-ring story-ring-active">
               <MemberAvatar
-                name={story.authorName}
-                src={story.authorPhoto}
-                tone={story.authorRole === 'ADMIN' ? 'cooking' : 'cleaning'}
+                name={group.authorName}
+                src={group.authorPhoto}
+                tone={group.authorRole === 'ADMIN' ? 'cooking' : 'cleaning'}
                 size={44}
               />
             </span>
-            <span className="story-name">{(story.authorName || 'Member').split(' ')[0]}</span>
+            <span className="story-name">{(group.authorName || 'Member').split(' ')[0]}</span>
           </button>
         ))}
       </div>
@@ -448,7 +496,7 @@ export function StoryStrip() {
                 onClick={() => galleryInputRef.current?.click()}
                 disabled={busy}
               >
-                Upload Photo or Video (Max 1.5 MB)
+                Upload Photo or Video (Up to 25 MB)
               </Button>
               <div className="field-hint">
                 Photos compress cleanly in KB with Instagram-style filters. All stories stay visible for 24 hours and auto-delete.
@@ -531,64 +579,110 @@ export function StoryStrip() {
         </div>
       </Modal>
 
-      <Modal
-        open={Boolean(activeStory)}
-        title={activeStory ? `${activeStory.authorName} · ${formatTimeRemaining(activeStory.expiresAt)}` : 'Story'}
-        onClose={() => setActiveIndex(-1)}
-        footer={
-          <>
-            {activeStory && (isAdmin || activeStory.userId === user?.userId) && (
-              <Button variant="danger" size="sm" onClick={handleDeleteActive} disabled={busy}>
-                Delete
-              </Button>
-            )}
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={activeIndex <= 0}
-              onClick={() => setActiveIndex((i) => Math.max(0, i - 1))}
-            >
-              Prev
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() =>
-                activeIndex + 1 < stories.length ? setActiveIndex((i) => i + 1) : setActiveIndex(-1)
-              }
-            >
-              {activeIndex + 1 < stories.length ? 'Next' : 'Done'}
-            </Button>
-          </>
-        }
-      >
-        {activeStory && (
-          <div className="stack-sm">
-            <div className="story-viewer-media-wrap">
+      {activeStory && (
+        <div
+          className="ig-story-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Story by ${activeStory.authorName}`}
+        >
+          <div className="ig-story-frame">
+            <div className="ig-story-progress" aria-hidden="true">
+              {viewerStories.map((s, idx) => (
+                <span key={s.id} className="ig-story-progress-track">
+                  <span
+                    className={`ig-story-progress-fill ${
+                      idx < activeIndex ? 'is-done' : idx === activeIndex ? 'is-active' : ''
+                    }`}
+                  />
+                </span>
+              ))}
+            </div>
+
+            <div className="ig-story-header">
+              <div className="ig-story-author">
+                <MemberAvatar
+                  name={activeStory.authorName}
+                  src={activeStory.authorPhoto}
+                  tone={activeStory.authorRole === 'ADMIN' ? 'cooking' : 'cleaning'}
+                  size={34}
+                />
+                <div className="ig-story-author-text">
+                  <span className="ig-story-author-name">{activeStory.authorName}</span>
+                  <span className="ig-story-author-time">{formatTimeRemaining(activeStory.expiresAt)}</span>
+                </div>
+              </div>
+              <div className="ig-story-header-actions">
+                {(isAdmin || activeStory.userId === user?.userId) && (
+                  <button
+                    type="button"
+                    className="ig-story-icon-btn ig-story-delete-btn"
+                    onClick={handleDeleteActive}
+                    disabled={busy}
+                    aria-label="Delete story"
+                    title="Delete story"
+                  >
+                    Delete
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="ig-story-icon-btn"
+                  onClick={() => setActiveIndex(-1)}
+                  aria-label="Close story viewer"
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+
+            <div className="ig-story-stage">
               {activeIsVideo ? (
                 <video
                   src={activeStory.mediaData}
                   controls
                   autoPlay
                   playsInline
-                  className="story-viewer-img"
+                  className="ig-story-media"
                 />
               ) : (
                 <img
                   src={activeStory.mediaData}
                   alt={activeStory.caption || activeStory.authorName}
-                  className="story-viewer-img"
+                  className="ig-story-media"
                 />
               )}
+
+              {!activeIsVideo && (
+                <>
+                  <button
+                    type="button"
+                    className="ig-story-tap ig-story-tap-prev"
+                    aria-label="Previous story"
+                    onClick={() => setActiveIndex((i) => Math.max(0, i - 1))}
+                  />
+                  <button
+                    type="button"
+                    className="ig-story-tap ig-story-tap-next"
+                    aria-label="Next story"
+                    onClick={() =>
+                      activeIndex + 1 < viewerStories.length
+                        ? setActiveIndex((i) => i + 1)
+                        : setActiveIndex(-1)
+                    }
+                  />
+                </>
+              )}
             </div>
+
             {activeStory.caption && (
-              <p style={{ margin: 0, fontSize: 'var(--text-sm)', textAlign: 'center' }}>
-                {activeStory.caption}
-              </p>
+              <div className="ig-story-caption">
+                <p>{activeStory.caption}</p>
+              </div>
             )}
           </div>
-        )}
-      </Modal>
+        </div>
+      )}
     </div>
   )
 }
