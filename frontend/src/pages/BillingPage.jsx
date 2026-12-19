@@ -16,6 +16,15 @@ import { formatApiError } from '../services/apiClient'
 import { formatTimestamp, todayIsoDate } from '../utils/date'
 import { BILL_CATEGORIES, prepareReceiptImage, scanReceiptWithOcr } from '../utils/ocr'
 
+const DEFAULT_SHOP_OPTIONS = [
+  'Shop 1 (Update name)',
+  'Shop 2 (Update name)',
+  'Shop 3 (Update name)',
+  'Shop 4 (Update name)',
+  'Shop 5 (Update name)',
+  'Shop 6 (Update name)',
+]
+
 const CATEGORY_COLORS = {
   VEGETABLES: '#16a34a',
   FLOUR_GRAINS: '#d97706',
@@ -78,6 +87,17 @@ function formatDmyDate(value) {
   return isoToDmy(value) || String(value)
 }
 
+function formatCsvTime(createdAt) {
+  if (!createdAt) return '—'
+  const date = new Date(createdAt)
+  if (Number.isNaN(date.getTime())) return '—'
+  return date.toLocaleTimeString('en-IN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  })
+}
+
 function escapeCsvCell(value) {
   const str = String(value ?? '')
   if (/[",\n]/.test(str)) {
@@ -104,7 +124,8 @@ export function BillingPage() {
 
   // Upload + OCR form state
   const [billDate, setBillDate] = useState(() => isoToDmy(today))
-  const [vendorName, setVendorName] = useState('')
+  const [shopChoice, setShopChoice] = useState(DEFAULT_SHOP_OPTIONS[0])
+  const [vendorName, setVendorName] = useState(DEFAULT_SHOP_OPTIONS[0])
   const [category, setCategory] = useState('GROCERIES')
   const [totalAmount, setTotalAmount] = useState('')
   const [itemsSummary, setItemsSummary] = useState('')
@@ -183,7 +204,18 @@ export function BillingPage() {
         today
       )
 
-      if (extracted.vendorName) setVendorName(extracted.vendorName)
+      if (extracted.vendorName) {
+        const matched = DEFAULT_SHOP_OPTIONS.find(
+          (shop) => shop.toLowerCase() === extracted.vendorName.trim().toLowerCase()
+        )
+        if (matched) {
+          setShopChoice(matched)
+          setVendorName(matched)
+        } else {
+          setShopChoice('OTHER')
+          setVendorName(extracted.vendorName)
+        }
+      }
       if (extracted.totalAmount) setTotalAmount(extracted.totalAmount)
       if (extracted.billDate) setBillDate(isoToDmy(extracted.billDate) || isoToDmy(today))
       if (extracted.category) setCategory(extracted.category)
@@ -200,7 +232,8 @@ export function BillingPage() {
 
   const clearUploadForm = () => {
     setBillDate(isoToDmy(today))
-    setVendorName('')
+    setShopChoice(DEFAULT_SHOP_OPTIONS[0])
+    setVendorName(DEFAULT_SHOP_OPTIONS[0])
     setCategory('GROCERIES')
     setTotalAmount('')
     setItemsSummary('')
@@ -276,35 +309,43 @@ export function BillingPage() {
     const rows = isAdmin ? adminBills : myBills
     if (!rows.length) return
 
-    const headers = [
-      'ID',
-      'Date',
-      'Vendor',
-      'Category',
-      'Amount (INR)',
-      'Status',
-      'Uploaded By',
-      'Items Summary',
-      'Admin Notes',
-    ]
+    const verifiedRows = rows.filter((r) => r.status === 'VERIFIED')
+    const unverifiedRows = rows.filter((r) => r.status !== 'VERIFIED')
+    const verifiedTotal = verifiedRows.reduce((sum, r) => sum + Number(r.totalAmount || 0), 0)
+    const unverifiedTotal = unverifiedRows.reduce((sum, r) => sum + Number(r.totalAmount || 0), 0)
+
+    const headers = ['Time', 'Date', 'Shop Name', 'Category', 'Amount (INR)', 'Status']
+    const formatRow = (r) =>
+      [
+        escapeCsvCell(formatCsvTime(r.createdAt)),
+        formatDmyDate(r.billDate),
+        escapeCsvCell(r.vendorName),
+        escapeCsvCell(categoryLabel(r.category)),
+        Number(r.totalAmount || 0).toFixed(2),
+        r.status,
+      ].join(',')
+
     const csvLines = [
+      `Anbin Illam Billing Ledger - ${selectedMonth || 'All Months'}`,
+      '',
+      'VERIFIED BILLS',
       headers.join(','),
-      ...rows.map((r) =>
-        [
-          r.id,
-          formatDmyDate(r.billDate),
-          escapeCsvCell(r.vendorName),
-          escapeCsvCell(categoryLabel(r.category)),
-          Number(r.totalAmount || 0).toFixed(2),
-          r.status,
-          escapeCsvCell(r.uploadedByName || ''),
-          escapeCsvCell(r.itemsSummary || ''),
-          escapeCsvCell(r.adminNotes || ''),
-        ].join(',')
-      ),
+      ...(verifiedRows.length
+        ? verifiedRows.map(formatRow)
+        : ['No verified bills']),
+      ['', '', '', 'Verified Bills Total', verifiedTotal.toFixed(2), 'VERIFIED'].join(','),
+      '',
+      'UNVERIFIED BILLS (PENDING / REJECTED)',
+      headers.join(','),
+      ...(unverifiedRows.length
+        ? unverifiedRows.map(formatRow)
+        : ['No unverified bills']),
+      ['', '', '', 'Unverified Bills Total', unverifiedTotal.toFixed(2), 'UNVERIFIED'].join(','),
     ]
 
-    const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' })
+    const blob = new Blob([`\uFEFF${csvLines.join('\n')}`], {
+      type: 'text/csv;charset=utf-8;',
+    })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
@@ -605,15 +646,52 @@ export function BillingPage() {
           )}
 
           <div className="grid-two-col">
+            <SelectField
+              label="Category *"
+              name="category"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              required
+            >
+              {BILL_CATEGORIES.map((cat) => (
+                <option key={cat.value} value={cat.value}>
+                  {cat.label}
+                </option>
+              ))}
+            </SelectField>
+            <SelectField
+              label="Shop Name *"
+              name="shopChoice"
+              value={shopChoice}
+              onChange={(e) => {
+                const next = e.target.value
+                setShopChoice(next)
+                setVendorName(next === 'OTHER' ? '' : next)
+              }}
+              required
+            >
+              {DEFAULT_SHOP_OPTIONS.map((shop) => (
+                <option key={shop} value={shop}>
+                  {shop}
+                </option>
+              ))}
+              <option value="OTHER">Other (Enter shop name)</option>
+            </SelectField>
+          </div>
+
+          {shopChoice === 'OTHER' && (
             <InputField
-              label="Vendor / Store Name *"
+              label="Custom Shop Name *"
               name="vendorName"
               value={vendorName}
               onChange={(e) => setVendorName(e.target.value)}
-              placeholder="e.g., Sri Murugan Supermarket"
+              placeholder="Enter shop name"
               maxLength={160}
               required
             />
+          )}
+
+          <div className="grid-two-col">
             <div className="grid-two-col" style={{ gap: 'var(--space-3)' }}>
               <InputField
                 label="Bill Date (DD/MM/YYYY) *"
@@ -638,22 +716,6 @@ export function BillingPage() {
                 required
               />
             </div>
-          </div>
-
-          <div className="grid-two-col">
-            <SelectField
-              label="Category *"
-              name="category"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              required
-            >
-              {BILL_CATEGORIES.map((cat) => (
-                <option key={cat.value} value={cat.value}>
-                  {cat.label}
-                </option>
-              ))}
-            </SelectField>
             <TextareaField
               label="Items Summary (Optional)"
               name="itemsSummary"
