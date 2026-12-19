@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { Navigate, useNavigate } from 'react-router-dom'
 import { AnbinIllamLogo } from '../components/FoodIllustrations'
 import { Icon } from '../components/Icons'
 import { useTheme } from '../context/ThemeContext'
@@ -15,8 +15,7 @@ export function LoginPage() {
   const { isAuthenticated, login } = useAuth()
   const { isDark, toggleTheme } = useTheme()
   const navigate = useNavigate()
-  const location = useLocation()
-  const redirectTo = location.state?.from?.pathname || '/'
+  const redirectTo = '/'
 
   const stageRef = useRef(null)
   const slabRef = useRef(null)
