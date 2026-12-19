@@ -14,12 +14,16 @@ body {
   font-size: 16px;
   line-height: var(--leading-normal);
   color: var(--color-text-primary);
-  caret-color: var(--color-primary);
   background-color: var(--color-bg-canvas);
   background-image: var(--canvas-ambient-image);
   background-attachment: scroll;
   transition: background-color 220ms var(--ease-ui), color 220ms var(--ease-ui);
   -webkit-font-smoothing: antialiased;
+}
+
+input,
+textarea {
+  caret-color: var(--color-primary);
 }
 
 ::selection {
