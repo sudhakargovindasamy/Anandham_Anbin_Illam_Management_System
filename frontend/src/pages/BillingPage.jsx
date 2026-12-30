@@ -1253,7 +1253,8 @@ export function BillingPage() {
                     {
                       key: 'status',
                       header: 'Status',
-                      headerStyle: { width: '118px' },
+                      headerStyle: { width: '142px' },
+                      cellStyle: { overflow: 'visible' },
                       render: (b) => billStatusBadge(b.status),
                     },
                     {
@@ -1392,7 +1393,8 @@ export function BillingPage() {
                   {
                     key: 'status',
                     header: 'Status',
-                    headerStyle: { width: '118px' },
+                    headerStyle: { width: '142px' },
+                    cellStyle: { overflow: 'visible' },
                     render: (b) => billStatusBadge(b.status),
                   },
                   {
