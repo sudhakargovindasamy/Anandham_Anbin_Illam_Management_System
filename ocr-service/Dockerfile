@@ -5,7 +5,11 @@ WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
-    ENABLE_TROCR=false
+    ENABLE_TROCR=false \
+    OMP_NUM_THREADS=1 \
+    OPENBLAS_NUM_THREADS=1 \
+    MKL_NUM_THREADS=1 \
+    OCR_MAX_DIM=1280
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libglib2.0-0 \

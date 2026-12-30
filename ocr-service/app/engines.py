@@ -48,7 +48,16 @@ class RapidOcrAdapter:
                 if self._engine is None:
                     from rapidocr_onnxruntime import RapidOCR
 
-                    self._engine = RapidOCR()
+                    try:
+                        self._engine = RapidOCR(
+                            det_use_cuda=False,
+                            cls_use_cuda=False,
+                            rec_use_cuda=False,
+                            intra_op_num_threads=1,
+                            inter_op_num_threads=1,
+                        )
+                    except TypeError:
+                        self._engine = RapidOCR()
         return self._engine
 
     def run(self, image: np.ndarray) -> list[OcrLineToken]:
@@ -310,11 +319,12 @@ class OcrOrchestrator:
             raise RuntimeError("Primary OCR engine (rapidocr-onnxruntime) is not installed")
 
         warnings: list[str] = []
+        max_dim = max(800, min(2000, int(os.getenv("OCR_MAX_DIM", "1600"))))
         cropped, was_cropped = detect_receipt_roi(image_bgr)
         if was_cropped:
-            work = resize_for_ocr(cropped, max_dim=1800, min_dim=900)
+            work = resize_for_ocr(cropped, max_dim=max_dim, min_dim=720)
         else:
-            work = resize_for_ocr(image_bgr, max_dim=1800, min_dim=900)
+            work = resize_for_ocr(image_bgr, max_dim=max_dim, min_dim=720)
 
         stamp_score = detect_purple_stamp_score(work)
         # Try upright/EXIF-corrected 0° first, then 90/270/180 only if needed.

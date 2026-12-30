@@ -5,6 +5,7 @@ import os
 import time
 from typing import Literal
 
+import anyio
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -39,6 +40,11 @@ app.add_middleware(
 )
 
 orchestrator = OcrOrchestrator()
+
+
+@app.get("/", response_model=OcrHealthResponse)
+def root() -> OcrHealthResponse:
+    return health()
 
 
 @app.get("/health", response_model=OcrHealthResponse)
@@ -83,7 +89,7 @@ async def scan_receipt(
 
     try:
         tokens, rotation_deg, engine_used, receipt_type, handwriting_detected, width, height, engine_warnings = (
-            orchestrator.scan(image_bgr, mode=mode)
+            await anyio.to_thread.run_sync(orchestrator.scan, image_bgr, mode)
         )
     except Exception as exc:
         log.exception("OCR inference failed")
