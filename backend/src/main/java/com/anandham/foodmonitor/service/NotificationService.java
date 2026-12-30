@@ -221,6 +221,11 @@ public class NotificationService {
         return dtoMapper.toNotificationDto(notificationRepository.save(notification));
     }
 
+    @Transactional
+    public int purgeReadNotifications() {
+        return notificationRepository.deleteReadByChannel(NotificationChannel.IN_APP);
+    }
+
     @Transactional(readOnly = true)
     public List<NotificationDto> getAllNotificationLogs() {
         return getAllNotificationLogs(null, null, null);

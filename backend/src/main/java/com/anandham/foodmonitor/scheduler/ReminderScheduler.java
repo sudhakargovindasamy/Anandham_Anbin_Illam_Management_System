@@ -35,4 +35,14 @@ public class ReminderScheduler {
             log.info("Dispatched {} same-day duty reminders for {}", count, today);
         }
     }
+
+    @Scheduled(
+            cron = "${app.scheduler.read-notification-cleanup-cron:0 30 2 */5 * *}",
+            zone = "${app.jwt.reset-zone:Asia/Kolkata}")
+    public void cleanupReadNotifications() {
+        int deleted = notificationService.purgeReadNotifications();
+        if (deleted > 0) {
+            log.info("Cleaned up {} read IN_APP notification(s)", deleted);
+        }
+    }
 }

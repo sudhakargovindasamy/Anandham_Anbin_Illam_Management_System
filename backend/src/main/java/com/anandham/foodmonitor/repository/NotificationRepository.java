@@ -7,6 +7,9 @@ import java.time.LocalDate;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface NotificationRepository extends JpaRepository<Notification, Long>, JpaSpecificationExecutor<Notification> {
     List<Notification> findByRecipientMemberIdAndChannelOrderByCreatedAtDesc(Long memberId, NotificationChannel channel);
@@ -25,4 +28,8 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
             LocalDate referenceDate,
             NotificationChannel channel,
             String title);
+
+    @Modifying
+    @Query("DELETE FROM Notification n WHERE n.read = true AND n.channel = :channel")
+    int deleteReadByChannel(@Param("channel") NotificationChannel channel);
 }
