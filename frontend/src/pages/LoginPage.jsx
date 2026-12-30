@@ -58,14 +58,11 @@ export function LoginPage() {
   }, [submitting])
 
   const [introPhase, setIntroPhase] = useState(() => {
-    if (typeof window === 'undefined') return 'done'
-    const isStandaloneApp =
-      window.matchMedia?.('(display-mode: standalone)').matches ||
-      window.navigator.standalone === true
-    if (isStandaloneApp) {
-      return 'done'
-    }
-    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
       return 'done'
     }
     return 'playing'
