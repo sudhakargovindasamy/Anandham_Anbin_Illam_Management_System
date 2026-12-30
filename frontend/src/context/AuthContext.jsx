@@ -105,6 +105,48 @@ export function AuthProvider({ children }) {
     return () => window.removeEventListener('anandham:unauthorized', onUnauthorized)
   }, [logout])
 
+  // Auto-logout open tabs right when JWT expires (midnight 12:00 AM IST reset)
+  useEffect(() => {
+    if (!user) return undefined
+    const token = getStoredToken()
+    if (!token) return undefined
+
+    let expiryMs = 0
+    try {
+      const part = token.split('.')[1]
+      if (!part) return undefined
+      const base64 = part.replace(/-/g, '+').replace(/_/g, '/')
+      const payload = JSON.parse(window.atob(base64))
+      if (typeof payload.exp === 'number') {
+        expiryMs = payload.exp * 1000
+      }
+    } catch {
+      return undefined
+    }
+    if (!expiryMs) return undefined
+
+    const checkExpiry = () => {
+      if (Date.now() >= expiryMs) {
+        logout()
+      }
+    }
+
+    const remaining = expiryMs - Date.now()
+    if (remaining <= 0) {
+      logout()
+      return undefined
+    }
+
+    const timer = window.setTimeout(checkExpiry, Math.min(remaining + 500, 2_147_483_000))
+    window.addEventListener('focus', checkExpiry)
+    document.addEventListener('visibilitychange', checkExpiry)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('focus', checkExpiry)
+      document.removeEventListener('visibilitychange', checkExpiry)
+    }
+  }, [user, logout])
+
   const setUserProfile = useCallback((nextUserOrUpdater) => {
     setUser((prev) => {
       const next = typeof nextUserOrUpdater === 'function' ? nextUserOrUpdater(prev) : nextUserOrUpdater
