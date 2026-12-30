@@ -30,5 +30,7 @@ public record CreateBillRequest(
         String ocrRawText,
         @Size(max = 600000, message = "Receipt image is too large (max ~400 KB after compression)")
         String receiptImage,
+        @Size(max = 80, message = "Bill number must be at most 80 characters")
+        String billNumber,
         ExpensePaymentSource paymentSource) {
 }

@@ -22,6 +22,8 @@ import com.anandham.foodmonitor.security.CurrentUserService;
 import jakarta.persistence.criteria.Predicate;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -30,6 +32,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -88,17 +91,31 @@ public class BillService {
             throw new BadRequestException("Please specify the category name when selecting Other");
         }
 
+        BigDecimal normalizedAmount = request.totalAmount().setScale(2, RoundingMode.HALF_UP);
+        String trimmedVendor = request.vendorName().trim();
+        String normalizedBillNumber = trimToNull(request.billNumber());
+        String imageHash = computeReceiptImageHash(normalizedImage);
+
+        ensureNotDuplicateBill(
+                request.billDate(),
+                trimmedVendor,
+                normalizedAmount,
+                normalizedBillNumber,
+                imageHash);
+
         BillRecord bill = new BillRecord();
         bill.setUploadedByUser(current);
         bill.setUploadedByMember(current.getMember());
         bill.setBillDate(request.billDate());
-        bill.setVendorName(request.vendorName().trim());
+        bill.setVendorName(trimmedVendor);
         bill.setCategory(request.category());
         bill.setCustomCategory(request.category() == BillCategory.OTHER ? normalizedCustomCategory : null);
-        bill.setTotalAmount(request.totalAmount().setScale(2, RoundingMode.HALF_UP));
+        bill.setTotalAmount(normalizedAmount);
         bill.setItemsSummary(trimToNull(request.itemsSummary()));
         bill.setOcrRawText(trimToNull(request.ocrRawText()));
         bill.setReceiptImage(null);
+        bill.setReceiptImageHash(imageHash);
+        bill.setBillNumber(normalizedBillNumber);
         bill.setStatus(BillStatus.PENDING_REVIEW);
         bill.setPaymentSource(request.paymentSource() != null
                 ? request.paymentSource()
@@ -418,6 +435,74 @@ public class BillService {
         int dedicated = billReceiptImageRepository.deleteByBillDateBetween(fromDate, toDate);
         int legacy = billRecordRepository.clearReceiptImagesInRange(fromDate, toDate);
         return dedicated + legacy;
+    }
+
+    private void ensureNotDuplicateBill(
+            LocalDate billDate,
+            String vendorName,
+            BigDecimal totalAmount,
+            String billNumber,
+            String imageHash) {
+        // Layer 1: Exact receipt photo hash match (blocks re-uploading the same image).
+        List<BillRecord> hashMatches = billRecordRepository
+                .findByReceiptImageHashAndStatusNot(imageHash, BillStatus.REJECTED);
+        if (!hashMatches.isEmpty()) {
+            BillRecord existing = hashMatches.get(0);
+            throw new BusinessConflictException(
+                    "Duplicate bill blocked: this exact receipt photo was already uploaded on "
+                            + existing.getBillDate()
+                            + " for " + existing.getVendorName()
+                            + " (₹" + existing.getTotalAmount()
+                            + ", status: " + existing.getStatus() + ").");
+        }
+
+        String vendorKey = normalizeLookupKey(vendorName);
+        String billNoKey = normalizeLookupKey(billNumber);
+        List<BillRecord> sameDayBills = billRecordRepository
+                .findByBillDateAndStatusNot(billDate, BillStatus.REJECTED);
+
+        for (BillRecord existing : sameDayBills) {
+            String existingVendorKey = normalizeLookupKey(existing.getVendorName());
+            if (!existingVendorKey.equals(vendorKey)) {
+                continue;
+            }
+            // Layer 2: Same shop + same date + same bill number.
+            if (!billNoKey.isEmpty() && billNoKey.equals(normalizeLookupKey(existing.getBillNumber()))) {
+                throw new BusinessConflictException(
+                        "Duplicate bill blocked: Bill #" + billNumber
+                                + " from " + existing.getVendorName()
+                                + " on " + billDate
+                                + " was already submitted (status: " + existing.getStatus() + ").");
+            }
+            // Layer 3: Same shop + same date + exact same total amount (catches new photo of same paper receipt).
+            if (existing.getTotalAmount() != null
+                    && existing.getTotalAmount().compareTo(totalAmount) == 0) {
+                throw new BusinessConflictException(
+                        "Duplicate bill blocked: a bill from " + existing.getVendorName()
+                                + " on " + billDate
+                                + " for ₹" + totalAmount
+                                + " already exists (status: " + existing.getStatus() + ").");
+            }
+        }
+    }
+
+    private String computeReceiptImageHash(String dataUri) {
+        int commaIdx = dataUri.indexOf(',');
+        String base64Part = commaIdx >= 0 ? dataUri.substring(commaIdx + 1) : dataUri;
+        byte[] decoded = Base64.getDecoder().decode(base64Part);
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            return HexFormat.of().formatHex(md.digest(decoded));
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 digest unavailable", ex);
+        }
+    }
+
+    private String normalizeLookupKey(String value) {
+        if (value == null) {
+            return "";
+        }
+        return value.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
     }
 
     private String trimToNull(String value) {

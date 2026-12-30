@@ -41,6 +41,12 @@ class BillControllerIntegrationTest {
 
     private static final String SAMPLE_PNG_DATA_URI =
             "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    private static final String SAMPLE_PNG_DATA_URI_2 =
+            "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    private static final String SAMPLE_PNG_DATA_URI_3 =
+            "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkWPjfDwAEfQHz9Y3l3wAAAABJRU5ErkJggg==";
+    private static final String SAMPLE_PNG_DATA_URI_4 =
+            "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP4//8/AwAI/AL+X2zX4QAAAABJRU5ErkJggg==";
 
     @Autowired
     private MockMvc mockMvc;
@@ -128,7 +134,7 @@ class BillControllerIntegrationTest {
                                 "category", "FLOUR_GRAINS",
                                 "totalAmount", 300.00,
                                 "itemsSummary", "Wheat flour 10kg",
-                                "receiptImage", SAMPLE_PNG_DATA_URI))))
+                                "receiptImage", SAMPLE_PNG_DATA_URI_2))))
                 .andExpect(status().isCreated())
                 .andReturn();
         long bill2Id = objectMapper.readTree(bill2Res.getResponse().getContentAsString()).get("id").asLong();
@@ -141,7 +147,7 @@ class BillControllerIntegrationTest {
                                 "vendorName", "Indane Gas Agency",
                                 "category", "GAS_UTILITIES",
                                 "totalAmount", 900.00,
-                                "receiptImage", SAMPLE_PNG_DATA_URI))))
+                                "receiptImage", SAMPLE_PNG_DATA_URI_3))))
                 .andExpect(status().isCreated())
                 .andReturn();
         long bill3Id = objectMapper.readTree(bill3Res.getResponse().getContentAsString()).get("id").asLong();
@@ -247,6 +253,88 @@ class BillControllerIntegrationTest {
                 .andExpect(jsonPath("$.memberContributions.length()").value(1))
                 .andExpect(jsonPath("$.memberContributions[0].memberName").value("Suresh Kumar"))
                 .andExpect(jsonPath("$.memberContributions[0].pendingAmount").value(450.50));
+    }
+
+    @Test
+    void shouldBlockDuplicateBillUploadsAcrossAllThreeLayersAndAllowAfterReject() throws Exception {
+        String member1Token = loginAndExtractToken("ANF-BILL-01", "Pass12345!");
+        String member2Token = loginAndExtractToken("ANF-BILL-02", "Pass12345!");
+        String adminToken = loginAndExtractToken("testadmin", "TestAdminPassword123!");
+        LocalDate today = LocalDate.now();
+
+        // Upload original bill
+        MvcResult origRes = mockMvc.perform(post("/api/bills")
+                        .header("Authorization", "Bearer " + member1Token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "billDate", today.toString(),
+                                "vendorName", "S & S Supermarket",
+                                "category", "VEGETABLES",
+                                "totalAmount", 68.00,
+                                "billNumber", "119",
+                                "receiptImage", SAMPLE_PNG_DATA_URI))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.billNumber").value("119"))
+                .andReturn();
+        long origId = objectMapper.readTree(origRes.getResponse().getContentAsString()).get("id").asLong();
+
+        // Layer 1: Same exact receipt photo hash (even with different vendor/amount) -> 409
+        mockMvc.perform(post("/api/bills")
+                        .header("Authorization", "Bearer " + member2Token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "billDate", today.toString(),
+                                "vendorName", "Different Shop",
+                                "category", "GROCERIES",
+                                "totalAmount", 999.00,
+                                "receiptImage", SAMPLE_PNG_DATA_URI))))
+                .andExpect(status().isConflict());
+
+        // Layer 2: Same shop (normalized) + same date + same billNumber (even different photo & amount) -> 409
+        mockMvc.perform(post("/api/bills")
+                        .header("Authorization", "Bearer " + member2Token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "billDate", today.toString(),
+                                "vendorName", "S&S Supermarket",
+                                "category", "VEGETABLES",
+                                "totalAmount", 70.00,
+                                "billNumber", "119",
+                                "receiptImage", SAMPLE_PNG_DATA_URI_2))))
+                .andExpect(status().isConflict());
+
+        // Layer 3: Same shop (normalized) + same date + same amount (even different photo & no billNumber) -> 409
+        mockMvc.perform(post("/api/bills")
+                        .header("Authorization", "Bearer " + member2Token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "billDate", today.toString(),
+                                "vendorName", "s&s supermarket",
+                                "category", "VEGETABLES",
+                                "totalAmount", 68.00,
+                                "receiptImage", SAMPLE_PNG_DATA_URI_3))))
+                .andExpect(status().isConflict());
+
+        // After admin REJECTS the original bill, legitimate re-upload is allowed -> 201
+        mockMvc.perform(patch("/api/bills/{id}/review", origId)
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "status", "REJECTED",
+                                "adminNotes", "Blurry photo"))))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/bills")
+                        .header("Authorization", "Bearer " + member1Token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "billDate", today.toString(),
+                                "vendorName", "S & S Supermarket",
+                                "category", "VEGETABLES",
+                                "totalAmount", 68.00,
+                                "billNumber", "119",
+                                "receiptImage", SAMPLE_PNG_DATA_URI_4))))
+                .andExpect(status().isCreated());
     }
 
     private void createMemberUser(String code, String name, String phone, String username) {

@@ -18,6 +18,10 @@ public interface BillRecordRepository extends JpaRepository<BillRecord, Long>, J
 
     List<BillRecord> findByBillDateAndStatus(LocalDate billDate, BillStatus status);
 
+    List<BillRecord> findByBillDateAndStatusNot(LocalDate billDate, BillStatus status);
+
+    List<BillRecord> findByReceiptImageHashAndStatusNot(String receiptImageHash, BillStatus status);
+
     @Modifying
     @Query("UPDATE BillRecord b SET b.receiptImage = NULL WHERE b.billDate < :cutoff AND b.receiptImage IS NOT NULL")
     int clearReceiptImagesBefore(@Param("cutoff") LocalDate cutoff);

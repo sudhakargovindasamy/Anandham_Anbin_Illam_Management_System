@@ -71,6 +71,7 @@ export function BillingPage() {
   const [ocrResult, setOcrResult] = useState(null)
   const [ocrItems, setOcrItems] = useState([])
   const [ocrRawText, setOcrRawText] = useState('')
+  const [ocrBillNo, setOcrBillNo] = useState('')
   const [ocrUncertain, setOcrUncertain] = useState({})
   const [ocrConfirmed, setOcrConfirmed] = useState(false)
   const [showRawOcr, setShowRawOcr] = useState(false)
@@ -206,6 +207,7 @@ export function BillingPage() {
     setOcrResult(null)
     setOcrItems([])
     setOcrRawText('')
+    setOcrBillNo('')
     setOcrUncertain({})
     setOcrConfirmed(false)
     setCompressingImage(true)
@@ -256,6 +258,7 @@ export function BillingPage() {
 
       setOcrResult(data)
       setOcrRawText(data?.rawText || '')
+      setOcrBillNo(data?.billNo?.value || '')
 
       const uncertainMap = {}
       if (data?.vendorName?.uncertain || !data?.vendorName?.value) {
@@ -385,6 +388,7 @@ export function BillingPage() {
     setOcrResult(null)
     setOcrItems([])
     setOcrRawText('')
+    setOcrBillNo('')
     setOcrUncertain({})
     setOcrConfirmed(false)
     setShowRawOcr(false)
@@ -433,6 +437,7 @@ export function BillingPage() {
         paymentSource,
         itemsSummary: itemsSummary.trim() || null,
         ocrRawText: ocrRawText.trim() || null,
+        billNumber: ocrBillNo.trim() || null,
         receiptImage,
       })
       clearUploadForm()
@@ -1449,6 +1454,7 @@ export function BillingPage() {
               </div>
               <span className="field-hint">
                 Bill Date: {formatDmyDate(inspectBill.billDate)}
+                {inspectBill.billNumber ? ` · Bill #${inspectBill.billNumber}` : ''}
                 {inspectBill.createdAt
                   ? ` · Uploaded ${formatTimestamp(inspectBill.createdAt)}`
                   : ''}

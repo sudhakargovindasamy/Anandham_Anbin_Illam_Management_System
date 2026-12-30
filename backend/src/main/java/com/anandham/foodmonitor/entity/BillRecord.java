@@ -58,6 +58,12 @@ public class BillRecord {
     @Column(name = "receipt_image", columnDefinition = "TEXT")
     private String receiptImage;
 
+    @Column(name = "receipt_image_hash", length = 64)
+    private String receiptImageHash;
+
+    @Column(name = "bill_number", length = 80)
+    private String billNumber;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "payment_source", nullable = false, length = 30)
     private ExpensePaymentSource paymentSource = ExpensePaymentSource.ALLOCATED;
@@ -186,6 +192,22 @@ public class BillRecord {
 
     public void setReceiptImage(String receiptImage) {
         this.receiptImage = receiptImage;
+    }
+
+    public String getReceiptImageHash() {
+        return receiptImageHash;
+    }
+
+    public void setReceiptImageHash(String receiptImageHash) {
+        this.receiptImageHash = receiptImageHash;
+    }
+
+    public String getBillNumber() {
+        return billNumber;
+    }
+
+    public void setBillNumber(String billNumber) {
+        this.billNumber = billNumber;
     }
 
     public ExpensePaymentSource getPaymentSource() {

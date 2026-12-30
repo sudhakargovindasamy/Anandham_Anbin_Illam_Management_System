@@ -18,6 +18,7 @@ public record BillRecordDto(
         String itemsSummary,
         String ocrRawText,
         String receiptImage,
+        String billNumber,
         BillStatus status,
         ExpensePaymentSource paymentSource,
         boolean reimbursed,

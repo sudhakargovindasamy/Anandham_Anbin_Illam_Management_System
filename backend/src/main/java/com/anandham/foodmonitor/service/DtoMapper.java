@@ -327,6 +327,7 @@ public class DtoMapper {
                 bill.getItemsSummary(),
                 bill.getOcrRawText(),
                 receiptImageOverride,
+                bill.getBillNumber(),
                 bill.getStatus(),
                 bill.getPaymentSource() != null
                         ? bill.getPaymentSource()
