@@ -406,6 +406,70 @@ class ExpenseControllerIntegrationTest {
                 .andExpect(status().isConflict());
     }
 
+    @Test
+    void shouldPreserveMonthlyExpenseSummaryAfterCleanupForPastMonths() throws Exception {
+        String adminToken = loginAndExtractToken("testadmin", "TestAdminPassword123!");
+        String memberToken = loginAndExtractToken("ANF-EXP-01", "Pass12345!");
+        String oldMonth = "2026-04";
+
+        // Set budget & add 2 entries (allocated + member own)
+        mockMvc.perform(put("/api/expenses/budget/{month}", oldMonth)
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("allocatedAmount", 5000))))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/expenses/entries")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "expenseDate", "2026-04-05",
+                                "title", "April Groceries",
+                                "amount", 3200.00,
+                                "paymentSource", "ALLOCATED"))))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/api/expenses/entries")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "expenseDate", "2026-04-18",
+                                "title", "Extra Vegetables",
+                                "amount", 650.00,
+                                "paymentSource", "MEMBER_OWN",
+                                "paidByMemberId", member1.getId(),
+                                "reimbursed", true))))
+                .andExpect(status().isCreated());
+
+        // Admin cleans up April expense entries to save storage
+        mockMvc.perform(post("/api/database/cleanup")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "target", "EXPENSE_ENTRIES",
+                                "fromDate", "2026-04-01",
+                                "toDate", "2026-04-30"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.affectedCount").value(2));
+
+        // 8 months later, member or admin picks April on Expense calendar -> full archived summary!
+        mockMvc.perform(get("/api/expenses/summary")
+                        .header("Authorization", "Bearer " + memberToken)
+                        .param("month", oldMonth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.archived").value(true))
+                .andExpect(jsonPath("$.archivedEntryCount").value(2))
+                .andExpect(jsonPath("$.allocatedAmount").value(5000.00))
+                .andExpect(jsonPath("$.totalSpent").value(3850.00))
+                .andExpect(jsonPath("$.allocatedSpent").value(3200.00))
+                .andExpect(jsonPath("$.memberOwnSpent").value(650.00))
+                .andExpect(jsonPath("$.remainingAmount").value(1150.00))
+                .andExpect(jsonPath("$.memberContributions.length()").value(1))
+                .andExpect(jsonPath("$.memberContributions[0].memberName").value("Karthik S"))
+                .andExpect(jsonPath("$.memberContributions[0].reimbursedAmount").value(650.00))
+                .andExpect(jsonPath("$.entries.length()").value(0));
+    }
+
     private Member createMemberUser(String code, String name, String phone, String username) {
         Member member = new Member();
         member.setMemberCode(code);

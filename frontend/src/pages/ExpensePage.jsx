@@ -510,6 +510,14 @@ export function ExpensePage() {
         </Card>
       ) : (
         <div className="stack-lg no-print">
+          {summary?.archived && (
+            <Alert tone="info">
+              Viewing <strong>archived monthly summary</strong> for{' '}
+              <strong>{formatMonthLabel(month)}</strong> ({summary.archivedEntryCount || 0} expense
+              entries preserved). Individual bill photos and line entries for this month were
+              cleaned up to save database storage.
+            </Alert>
+          )}
           <KpiStrip items={kpiItems} />
 
           <Card
@@ -707,16 +715,32 @@ export function ExpensePage() {
                 columns={columns}
                 rows={filteredEntries}
                 rowKey={(row) => row.id}
-                emptyTitle="No food expenses recorded yet"
-                emptyDescription="Verified bills from the Billing section automatically appear here."
+                emptyTitle={
+                  summary?.archived
+                    ? 'Individual entries archived'
+                    : 'No food expenses recorded yet'
+                }
+                emptyDescription={
+                  summary?.archived
+                    ? `Totals, weekly spend, and member contributions are preserved in the archived summary above (${summary.archivedEntryCount || 0} entries).`
+                    : 'Verified bills from the Billing section automatically appear here.'
+                }
               />
             </div>
 
             <div className="mobile-only">
               {filteredEntries.length === 0 ? (
                 <EmptyState
-                  title="No food expenses recorded yet"
-                  description="Verified bills from the Billing section automatically appear here."
+                  title={
+                    summary?.archived
+                      ? 'Individual entries archived'
+                      : 'No food expenses recorded yet'
+                  }
+                  description={
+                    summary?.archived
+                      ? `Totals, weekly spend, and member contributions are preserved in the archived summary above (${summary.archivedEntryCount || 0} entries).`
+                      : 'Verified bills from the Billing section automatically appear here.'
+                  }
                 />
               ) : (
                 <div className="mobile-feed-list">

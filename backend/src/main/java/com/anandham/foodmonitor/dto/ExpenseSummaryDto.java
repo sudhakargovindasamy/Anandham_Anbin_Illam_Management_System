@@ -19,7 +19,10 @@ public record ExpenseSummaryDto(
         BigDecimal overBudgetAmount,
         List<WeeklyExpenseDto> weeklyBreakdown,
         List<MemberContributionDto> memberContributions,
-        List<ExpenseEntryDto> entries) {
+        List<ExpenseEntryDto> entries,
+        boolean archived,
+        Instant archivedAt,
+        int archivedEntryCount) {
 
     public record WeeklyExpenseDto(
             int weekNumber,

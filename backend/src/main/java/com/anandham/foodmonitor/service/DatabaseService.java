@@ -10,6 +10,7 @@ import java.sql.Connection;
 import java.sql.Statement;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -28,11 +29,17 @@ public class DatabaseService {
     private static final Logger log = LoggerFactory.getLogger(DatabaseService.class);
 
     private final BillService billService;
+    private final ExpenseService expenseService;
     private final EntityManager entityManager;
     private final DataSource dataSource;
 
-    public DatabaseService(BillService billService, EntityManager entityManager, DataSource dataSource) {
+    public DatabaseService(
+            BillService billService,
+            ExpenseService expenseService,
+            EntityManager entityManager,
+            DataSource dataSource) {
         this.billService = billService;
+        this.expenseService = expenseService;
         this.entityManager = entityManager;
         this.dataSource = dataSource;
     }
@@ -46,6 +53,7 @@ public class DatabaseService {
         long bills = count("SELECT COUNT(b) FROM BillRecord b");
         long expenseEntries = count("SELECT COUNT(e) FROM ExpenseEntry e");
         long expenseBudgets = count("SELECT COUNT(b) FROM ExpenseBudget b");
+        long monthlySummaries = count("SELECT COUNT(m) FROM MonthlyExpenseSummary m");
         long stories = count("SELECT COUNT(s) FROM MemberStory s");
         long notifications = count("SELECT COUNT(n) FROM Notification n");
         long history = count("SELECT COUNT(h) FROM AssignmentHistory h");
@@ -62,6 +70,8 @@ public class DatabaseService {
                         "Food expense ledger entries (allocated & member own money)", true),
                 new TableStatDto("EXPENSE_BUDGETS", "Expense Budgets", expenseBudgets,
                         "Monthly food budget allocation records", false),
+                new TableStatDto("MONTHLY_EXPENSE_SUMMARIES", "Monthly Expense Summaries", monthlySummaries,
+                        "Permanent archived monthly totals & breakdowns (protected)", false),
                 new TableStatDto("STORIES", "Member Stories", stories,
                         "Uploaded hostel photos / stories (including expired ones)", true),
                 new TableStatDto("NOTIFICATIONS", "Notifications", notifications,
@@ -136,12 +146,19 @@ public class DatabaseService {
 
         return switch (target) {
             case "RECEIPTS" -> billService.cleanupByDateRange(bounds.fromDate(), bounds.toDate(), "RECEIPTS");
-            case "BILLS" -> billService.cleanupByDateRange(bounds.fromDate(), bounds.toDate(), "BILLS");
-            case "EXPENSE_ENTRIES" -> deleteExpensesInRange(bounds.fromDate(), bounds.toDate());
+            case "BILLS" -> {
+                archiveMonthsInRange(bounds.fromDate(), bounds.toDate());
+                yield billService.cleanupByDateRange(bounds.fromDate(), bounds.toDate(), "BILLS");
+            }
+            case "EXPENSE_ENTRIES" -> {
+                archiveMonthsInRange(bounds.fromDate(), bounds.toDate());
+                yield deleteExpensesInRange(bounds.fromDate(), bounds.toDate());
+            }
             case "NOTIFICATIONS" -> deleteNotificationsInRange(bounds);
             case "HISTORY" -> deleteHistoryInRange(bounds.fromDate(), bounds.toDate());
             case "STORIES" -> deleteStoriesInRange(bounds);
             case "ALL_OLD" -> {
+                archiveMonthsInRange(bounds.fromDate(), bounds.toDate());
                 int bills = billService.cleanupByDateRange(bounds.fromDate(), bounds.toDate(), "BILLS");
                 int expenses = deleteExpensesInRange(bounds.fromDate(), bounds.toDate());
                 int stories = deleteStoriesInRange(bounds);
@@ -151,6 +168,15 @@ public class DatabaseService {
             }
             default -> throw new BadRequestException("Unsupported cleanup target: " + target);
         };
+    }
+
+    private void archiveMonthsInRange(LocalDate fromDate, LocalDate toDate) {
+        YearMonth cursor = YearMonth.from(fromDate);
+        YearMonth end = YearMonth.from(toDate);
+        while (!cursor.isAfter(end)) {
+            expenseService.archiveMonthSummary(cursor.toString(), "BEFORE_CLEANUP");
+            cursor = cursor.plusMonths(1);
+        }
     }
 
     /**

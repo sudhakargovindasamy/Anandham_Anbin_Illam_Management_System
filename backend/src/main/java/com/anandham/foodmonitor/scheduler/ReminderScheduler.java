@@ -1,7 +1,10 @@
 package com.anandham.foodmonitor.scheduler;
 
+import com.anandham.foodmonitor.service.ExpenseService;
 import com.anandham.foodmonitor.service.NotificationService;
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.ZoneId;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -13,9 +16,11 @@ public class ReminderScheduler {
     private static final Logger log = LoggerFactory.getLogger(ReminderScheduler.class);
 
     private final NotificationService notificationService;
+    private final ExpenseService expenseService;
 
-    public ReminderScheduler(NotificationService notificationService) {
+    public ReminderScheduler(NotificationService notificationService, ExpenseService expenseService) {
         this.notificationService = notificationService;
+        this.expenseService = expenseService;
     }
 
     @Scheduled(cron = "${app.scheduler.reminder-cron:0 0 18 * * *}")
@@ -44,5 +49,12 @@ public class ReminderScheduler {
         if (deleted > 0) {
             log.info("Cleaned up {} read IN_APP notification(s)", deleted);
         }
+    }
+
+    @Scheduled(cron = "0 5 0 1 * *", zone = "${app.jwt.reset-zone:Asia/Kolkata}")
+    public void archivePreviousMonthExpenseSummary() {
+        String prevMonth = YearMonth.now(ZoneId.of("Asia/Kolkata")).minusMonths(1).toString();
+        expenseService.archiveMonthSummary(prevMonth, "MONTHLY_CLOSE");
+        log.info("Archived monthly expense summary snapshot for {}", prevMonth);
     }
 }

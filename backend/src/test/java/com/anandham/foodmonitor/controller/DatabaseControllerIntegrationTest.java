@@ -120,7 +120,7 @@ class DatabaseControllerIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.storage.limitMb").value(500))
                 .andExpect(jsonPath("$.storage.alertThresholdMb").value(450))
-                .andExpect(jsonPath("$.tables.length()").value(10));
+                .andExpect(jsonPath("$.tables.length()").value(11));
 
         mockMvc.perform(post("/api/database/preview")
                         .header("Authorization", "Bearer " + adminToken)
