@@ -2,6 +2,7 @@ import { Suspense, lazy } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { InstallAppBanner } from './components/InstallAppBanner'
 import { LoadingSpinner } from './components/LoadingSpinner'
+import { MandatoryUpdateModal } from './components/MandatoryUpdateModal'
 import { ProtectedRoute } from './components/ProtectedRoute'
 import { AppLayout } from './layouts/AppLayout'
 import { DashboardPage } from './pages/DashboardPage'
@@ -66,6 +67,7 @@ export function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <InstallAppBanner />
+      <MandatoryUpdateModal />
     </Suspense>
   )
 }

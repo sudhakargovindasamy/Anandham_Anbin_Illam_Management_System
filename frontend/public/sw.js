@@ -20,6 +20,17 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url)
   if (url.origin !== self.location.origin) return
 
+  // Always fetch version metadata and HTML fresh from network (enables instant mandatory updates)
+  if (
+    url.pathname === '/version.json' ||
+    url.pathname === '/' ||
+    url.pathname === '/index.html' ||
+    event.request.mode === 'navigate'
+  ) {
+    event.respondWith(fetch(event.request, { cache: 'no-store' }).catch(() => caches.match(event.request)))
+    return
+  }
+
   // Vite-hashed build assets are immutable: serve cache-first for instant repeat loads
   if (url.pathname.startsWith('/assets/')) {
     event.respondWith(
@@ -41,6 +52,12 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     fetch(event.request).catch(() => caches.match(event.request))
   )
+})
+
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'SKIP_WAITING') {
+    self.skipWaiting()
+  }
 })
 
 self.addEventListener('push', (event) => {
