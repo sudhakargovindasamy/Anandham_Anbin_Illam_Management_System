@@ -176,7 +176,7 @@ export function MembersPage() {
         phoneNumber: formData.phoneNumber.trim(),
         registrationDate: formData.registrationDate || null,
         username: formData.createLogin ? formData.username.trim() : null,
-        initialPassword: formData.createLogin ? formData.initialPassword : null,
+        initialPassword: null,
       })
       if (activeSignupRequestId) {
         await signupRequestsApi.markReviewed(activeSignupRequestId).catch(() => {})
@@ -764,7 +764,7 @@ export function MembersPage() {
             <span>Provision member login account</span>
           </label>
           {formData.createLogin && (
-            <div className="grid-two-col">
+            <div className="stack-sm">
               <InputField
                 label="Username"
                 name="username"
@@ -774,16 +774,10 @@ export function MembersPage() {
                 minLength={3}
                 required
               />
-              <InputField
-                label="Initial Password"
-                name="initialPassword"
-                type="password"
-                value={formData.initialPassword}
-                onChange={(e) => setFormData((d) => ({ ...d, initialPassword: e.target.value }))}
-                error={fieldErrors.initialPassword}
-                minLength={8}
-                required
-              />
+              <div className="field-hint">
+                Default first-time password: <strong>Password@123</strong>. The member must set a
+                new password on the login screen before entering the app.
+              </div>
             </div>
           )}
         </form>

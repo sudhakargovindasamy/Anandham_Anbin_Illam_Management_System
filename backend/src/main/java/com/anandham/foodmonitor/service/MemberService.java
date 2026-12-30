@@ -36,6 +36,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class MemberService {
 
+    private static final String DEFAULT_INITIAL_PASSWORD = "Password@123";
+
     private final MemberRepository memberRepository;
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
@@ -118,10 +120,9 @@ public class MemberService {
         }
 
         boolean hasUsername = request.username() != null && !request.username().isBlank();
-        boolean hasPassword = request.initialPassword() != null && !request.initialPassword().isBlank();
-        if (hasUsername != hasPassword) {
-            throw new BadRequestException("Provide both username and initial password to create a login account");
-        }
+        String rawInitialPassword = request.initialPassword() != null && !request.initialPassword().isBlank()
+                ? request.initialPassword()
+                : DEFAULT_INITIAL_PASSWORD;
         if (hasUsername && userRepository.existsByUsernameIgnoreCase(request.username().trim())) {
             throw new BusinessConflictException("Username '" + request.username().trim() + "' is already taken");
         }
@@ -140,7 +141,7 @@ public class MemberService {
                     .orElseThrow(() -> new IllegalStateException("MEMBER role is not seeded"));
             User user = new User();
             user.setUsername(request.username().trim());
-            user.setPasswordHash(passwordEncoder.encode(request.initialPassword()));
+            user.setPasswordHash(passwordEncoder.encode(rawInitialPassword));
             user.setRole(memberRole);
             user.setMember(member);
             user.setEnabled(true);

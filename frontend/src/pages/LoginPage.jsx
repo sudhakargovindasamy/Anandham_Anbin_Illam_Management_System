@@ -12,10 +12,11 @@ const DIAL_DETENTS = [0, 1, 2, 3, 4, 5, 6, 7]
 const PHONE_REGEX = /^\+?[0-9][0-9\s-]{7,19}$/
 
 export function LoginPage() {
-  const { isAuthenticated, login } = useAuth()
+  const { isAuthenticated, user, login, logout, setUserProfile } = useAuth()
   const { isDark, toggleTheme } = useTheme()
   const navigate = useNavigate()
   const redirectTo = '/'
+  const mustChangePassword = Boolean(isAuthenticated && user?.mustChangePassword)
 
   const stageRef = useRef(null)
   const slabRef = useRef(null)
@@ -27,6 +28,10 @@ export function LoginPage() {
   const [fullName, setFullName] = useState('')
   const [phoneNumber, setPhoneNumber] = useState('')
   const [memberCode, setMemberCode] = useState('')
+
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
 
   const [submitting, setSubmitting] = useState(false)
   const [slowSubmit, setSlowSubmit] = useState(false)
@@ -113,7 +118,7 @@ export function LoginPage() {
     return () => document.removeEventListener('pointermove', onPointerMove)
   }, [])
 
-  if (isAuthenticated) {
+  if (isAuthenticated && !user?.mustChangePassword) {
     return <Navigate to={redirectTo} replace />
   }
 
@@ -190,10 +195,54 @@ export function LoginPage() {
 
     setSubmitting(true)
     try {
-      await login({ username: trimmedUsername, password })
+      const loggedInUser = await login({ username: trimmedUsername, password })
+      if (loggedInUser?.mustChangePassword) {
+        setCurrentPassword(password)
+        setNewPassword('')
+        setConfirmPassword('')
+        setPassword('')
+        setError('')
+        setSuccessMsg('First-time sign in: please set your new password to continue.')
+        return
+      }
       navigate(redirectTo, { replace: true })
     } catch (err) {
       setError(formatApiError(err, 'Invalid username or password'))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const handleFirstLoginPasswordChange = async (event) => {
+    event.preventDefault()
+    setError('')
+    setSuccessMsg('')
+
+    const effectiveCurrent = currentPassword
+    if (!effectiveCurrent) {
+      setError('Please enter your current password.')
+      return
+    }
+    if (newPassword.length < 8) {
+      setError('New password must be at least 8 characters.')
+      return
+    }
+    if (newPassword === 'Password@123') {
+      setError('New password cannot be the default password (Password@123).')
+      return
+    }
+    if (newPassword !== confirmPassword) {
+      setError('New password and confirmation do not match.')
+      return
+    }
+
+    setSubmitting(true)
+    try {
+      await authApi.changePassword({ currentPassword: effectiveCurrent, newPassword })
+      setUserProfile((prev) => (prev ? { ...prev, mustChangePassword: false } : prev))
+      navigate(redirectTo, { replace: true })
+    } catch (err) {
+      setError(formatApiError(err, 'Unable to change password'))
     } finally {
       setSubmitting(false)
     }
@@ -246,28 +295,30 @@ export function LoginPage() {
           </div>
 
           <div className="porcelain-top-controls">
-            <div
-              className="porcelain-groove"
-              data-mode={mode}
-              role="group"
-              aria-label="Authentication mode"
-            >
-              <span className="porcelain-groove-thumb" aria-hidden="true" />
-              <button
-                type="button"
-                aria-pressed={!isSignUp}
-                onClick={() => switchMode('signin')}
+            {!mustChangePassword && (
+              <div
+                className="porcelain-groove"
+                data-mode={mode}
+                role="group"
+                aria-label="Authentication mode"
               >
-                Sign In
-              </button>
-              <button
-                type="button"
-                aria-pressed={isSignUp}
-                onClick={() => switchMode('signup')}
-              >
-                Sign Up
-              </button>
-            </div>
+                <span className="porcelain-groove-thumb" aria-hidden="true" />
+                <button
+                  type="button"
+                  aria-pressed={!isSignUp}
+                  onClick={() => switchMode('signin')}
+                >
+                  Sign In
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={isSignUp}
+                  onClick={() => switchMode('signup')}
+                >
+                  Sign Up
+                </button>
+              </div>
+            )}
 
             <button
               type="button"
@@ -309,14 +360,117 @@ export function LoginPage() {
         </div>
 
         <h1 className="porcelain-heading">
-          {isSignUp ? 'Request access.' : 'Welcome back.'}
+          {mustChangePassword
+            ? 'Set new password.'
+            : isSignUp
+              ? 'Request access.'
+              : 'Welcome back.'}
         </h1>
         <p className="porcelain-sub">
-          {isSignUp
-            ? 'Enter your name, phone number, and ID to notify the admin.'
-            : 'Enter your Member ID and password to sign in.'}
+          {mustChangePassword
+            ? 'First-time sign in: change your default password before entering Anbin Illam.'
+            : isSignUp
+              ? 'Enter your name, phone number, and ID to notify the admin.'
+              : 'Enter your Member ID and password to sign in.'}
         </p>
 
+        {mustChangePassword ? (
+          <form onSubmit={handleFirstLoginPasswordChange} noValidate>
+            <div key="first-login-password" className="porcelain-fields-panel">
+              <label className="porcelain-label" htmlFor="first-current-password">
+                Current Password
+              </label>
+              <div className="porcelain-well">
+                <input
+                  id="first-current-password"
+                  name="currentPassword"
+                  type="password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  autoComplete="current-password"
+                  placeholder="Enter default password (Password@123)"
+                  aria-describedby="login-status-msg"
+                  required
+                />
+              </div>
+
+              <label className="porcelain-label" htmlFor="first-new-password">
+                New Password
+              </label>
+              <div className="porcelain-well">
+                <input
+                  id="first-new-password"
+                  name="newPassword"
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  autoComplete="new-password"
+                  placeholder="At least 8 characters"
+                  minLength={8}
+                  aria-describedby="login-status-msg"
+                  required
+                />
+              </div>
+
+              <label className="porcelain-label" htmlFor="first-confirm-password">
+                Confirm New Password
+              </label>
+              <div className="porcelain-well">
+                <input
+                  id="first-confirm-password"
+                  name="confirmPassword"
+                  type="password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  autoComplete="new-password"
+                  placeholder="Re-enter new password"
+                  minLength={8}
+                  aria-describedby="login-status-msg"
+                  required
+                />
+              </div>
+            </div>
+
+            <p
+              id="login-status-msg"
+              className={`porcelain-msg ${error ? 'is-err' : ''}`}
+              role={error ? 'alert' : 'status'}
+              aria-live="polite"
+            >
+              {error || successMsg}
+            </p>
+
+            <button type="submit" className="porcelain-submit" disabled={submitting}>
+              {submitting ? 'Updating Password...' : 'Update Password & Continue'}
+            </button>
+
+            <p className="porcelain-foot" style={{ marginTop: '0.85rem' }}>
+              Signed in as <strong>{user?.fullName || user?.username}</strong>.{' '}
+              <button
+                type="button"
+                onClick={() => {
+                  setCurrentPassword('')
+                  setNewPassword('')
+                  setConfirmPassword('')
+                  setError('')
+                  setSuccessMsg('')
+                  logout()
+                }}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  padding: 0,
+                  color: 'inherit',
+                  fontWeight: 700,
+                  textDecoration: 'underline',
+                  cursor: 'pointer',
+                }}
+              >
+                Sign out
+              </button>
+            </p>
+          </form>
+        ) : (
         <form onSubmit={handleSubmit} noValidate>
           <div key={mode} className="porcelain-fields-panel">
           {isSignUp ? (
@@ -440,12 +594,15 @@ export function LoginPage() {
                 : 'Sign In'}
           </button>
         </form>
+        )}
 
-        <p className="porcelain-foot">
-          {isSignUp
-            ? 'Not registered yet? Your request goes directly to the hostel admin.'
-            : 'Anbin Illam · Hostel cooking, cleaning, and daily night meal tracker'}
-        </p>
+        {!mustChangePassword && (
+          <p className="porcelain-foot">
+            {isSignUp
+              ? 'Not registered yet? Your request goes directly to the hostel admin.'
+              : 'Anbin Illam · Hostel cooking, cleaning, and daily night meal tracker'}
+          </p>
+        )}
       </section>
     </div>
   )
