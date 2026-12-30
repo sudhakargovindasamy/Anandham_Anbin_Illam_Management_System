@@ -6,6 +6,128 @@ import { InputField } from './FormFields'
 import { Icon } from './Icons'
 import { Modal } from './Modal'
 
+function drawRoundedRect(ctx, x, y, w, h, r) {
+  ctx.beginPath()
+  ctx.moveTo(x + r, y)
+  ctx.arcTo(x + w, y, x + w, y + h, r)
+  ctx.arcTo(x + w, y + h, x, y + h, r)
+  ctx.arcTo(x, y + h, x, y, r)
+  ctx.arcTo(x, y, x + w, y, r)
+  ctx.closePath()
+}
+
+function loadLogoImage() {
+  return new Promise((resolve) => {
+    const img = new Image()
+    img.onload = () => resolve(img)
+    img.onerror = () => resolve(null)
+    img.src = '/icons/icon-192.png'
+  })
+}
+
+async function generateBrandedQrPoster(targetUrl) {
+  const posterW = 720
+  const posterH = 920
+  const qrSize = 500
+
+  const qrCanvas = document.createElement('canvas')
+  await QRCode.toCanvas(qrCanvas, targetUrl, {
+    width: qrSize,
+    margin: 2,
+    errorCorrectionLevel: 'H',
+    color: {
+      dark: '#18181b',
+      light: '#ffffff',
+    },
+  })
+
+  const logoImg = await loadLogoImage()
+
+  const canvas = document.createElement('canvas')
+  canvas.width = posterW
+  canvas.height = posterH
+  const ctx = canvas.getContext('2d')
+  if (!ctx) {
+    return qrCanvas.toDataURL('image/png')
+  }
+
+  // Warm porcelain outer canvas
+  ctx.fillStyle = '#faf7f2'
+  ctx.fillRect(0, 0, posterW, posterH)
+
+  // Inner white rounded poster card
+  const cardX = 36
+  const cardY = 36
+  const cardW = posterW - 72
+  const cardH = posterH - 72
+  drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 32)
+  ctx.fillStyle = '#ffffff'
+  ctx.fill()
+  ctx.lineWidth = 3
+  ctx.strokeStyle = '#e4dbd0'
+  ctx.stroke()
+
+  // Crimson accent bar at top of card
+  ctx.save()
+  drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 32)
+  ctx.clip()
+  ctx.fillStyle = '#d62828'
+  ctx.fillRect(cardX, cardY, cardW, 14)
+  ctx.restore()
+
+  // Top Heading: Anbin Illam
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillStyle = '#18181b'
+  ctx.font = '800 50px "Plus Jakarta Sans", "Segoe UI", Arial, sans-serif'
+  ctx.fillText('Anbin Illam', posterW / 2, 128)
+
+  ctx.fillStyle = '#6b6158'
+  ctx.font = '600 22px "Plus Jakarta Sans", "Segoe UI", Arial, sans-serif'
+  ctx.fillText('Hostel Community Hub', posterW / 2, 174)
+
+  // QR code container frame
+  const qrX = (posterW - qrSize) / 2
+  const qrY = 222
+  drawRoundedRect(ctx, qrX - 18, qrY - 18, qrSize + 36, qrSize + 36, 24)
+  ctx.fillStyle = '#ffffff'
+  ctx.fill()
+  ctx.lineWidth = 2.5
+  ctx.strokeStyle = '#e4dbd0'
+  ctx.stroke()
+
+  ctx.drawImage(qrCanvas, qrX, qrY, qrSize, qrSize)
+
+  // Centered logo badge inside QR (safe with Error Correction Level H)
+  if (logoImg) {
+    const badgeSize = 112
+    const bx = (posterW - badgeSize) / 2
+    const by = qrY + (qrSize - badgeSize) / 2
+    drawRoundedRect(ctx, bx - 10, by - 10, badgeSize + 20, badgeSize + 20, 22)
+    ctx.fillStyle = '#ffffff'
+    ctx.fill()
+    ctx.lineWidth = 3
+    ctx.strokeStyle = '#e4dbd0'
+    ctx.stroke()
+    ctx.save()
+    drawRoundedRect(ctx, bx, by, badgeSize, badgeSize, 16)
+    ctx.clip()
+    ctx.drawImage(logoImg, bx, by, badgeSize, badgeSize)
+    ctx.restore()
+  }
+
+  // Bottom greeting: Welcome to our Family
+  ctx.fillStyle = '#d62828'
+  ctx.font = '800 38px "Plus Jakarta Sans", "Segoe UI", Arial, sans-serif'
+  ctx.fillText('Welcome to our Family', posterW / 2, 796)
+
+  ctx.fillStyle = '#6b6158'
+  ctx.font = '500 20px "Plus Jakarta Sans", "Segoe UI", Arial, sans-serif'
+  ctx.fillText('Scan to open & Add to Home Screen', posterW / 2, 840)
+
+  return canvas.toDataURL('image/png')
+}
+
 export function AppQrModal({ open, onClose }) {
   const [appUrl, setAppUrl] = useState(() =>
     typeof window !== 'undefined' ? window.location.origin : ''
@@ -25,14 +147,7 @@ export function AppQrModal({ open, onClose }) {
     }
 
     setError('')
-    QRCode.toDataURL(target, {
-      width: 240,
-      margin: 2,
-      color: {
-        dark: '#1f1916',
-        light: '#ffffff',
-      },
-    })
+    generateBrandedQrPoster(target)
       .then((dataUrl) => {
         if (!cancelled) {
           setQrDataUrl(dataUrl)
@@ -89,7 +204,7 @@ export function AppQrModal({ open, onClose }) {
           {qrDataUrl ? (
             <img
               src={qrDataUrl}
-              alt={`QR code for ${appUrl.trim()}`}
+              alt={`Anbin Illam QR code for ${appUrl.trim()}`}
               className="app-qr-image"
             />
           ) : (

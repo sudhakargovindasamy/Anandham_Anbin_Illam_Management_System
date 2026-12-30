@@ -2611,8 +2611,9 @@ label.row-wrap:has(input[type='checkbox']) > span {
 
 .app-qr-image {
   display: block;
-  width: 210px;
-  height: 210px;
+  width: 240px;
+  max-width: 100%;
+  height: auto;
   border-radius: var(--radius-sm);
 }
 
@@ -2635,7 +2636,11 @@ label.row-wrap:has(input[type='checkbox']) > span {
     max-width: 100%;
   }
 
-  .app-qr-image,
+  .app-qr-image {
+    width: min(215px, 100%);
+    height: auto;
+  }
+
   .app-qr-placeholder {
     width: min(188px, 100%);
     height: auto;
