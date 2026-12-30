@@ -26,8 +26,8 @@ function loadLogoImage() {
 }
 
 async function generateBrandedQrPoster(targetUrl) {
-  const posterW = 720
-  const posterH = 920
+  const posterW = 640
+  const posterH = 820
   const qrSize = 500
 
   const qrCanvas = document.createElement('canvas')
@@ -51,66 +51,40 @@ async function generateBrandedQrPoster(targetUrl) {
     return qrCanvas.toDataURL('image/png')
   }
 
-  // Warm porcelain outer canvas
-  ctx.fillStyle = '#faf7f2'
+  // Clean full-bleed white background (no outer cream frame or nested borders)
+  ctx.fillStyle = '#ffffff'
   ctx.fillRect(0, 0, posterW, posterH)
 
-  // Inner white rounded poster card
-  const cardX = 36
-  const cardY = 36
-  const cardW = posterW - 72
-  const cardH = posterH - 72
-  drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 32)
-  ctx.fillStyle = '#ffffff'
-  ctx.fill()
-  ctx.lineWidth = 3
-  ctx.strokeStyle = '#e4dbd0'
-  ctx.stroke()
-
-  // Crimson accent bar at top of card
-  ctx.save()
-  drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 32)
-  ctx.clip()
+  // Crimson top accent strip
   ctx.fillStyle = '#d62828'
-  ctx.fillRect(cardX, cardY, cardW, 14)
-  ctx.restore()
+  ctx.fillRect(0, 0, posterW, 12)
 
   // Top Heading: Anbin Illam
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.fillStyle = '#18181b'
   ctx.font = '800 50px "Plus Jakarta Sans", "Segoe UI", Arial, sans-serif'
-  ctx.fillText('Anbin Illam', posterW / 2, 128)
+  ctx.fillText('Anbin Illam', posterW / 2, 86)
 
   ctx.fillStyle = '#6b6158'
   ctx.font = '600 22px "Plus Jakarta Sans", "Segoe UI", Arial, sans-serif'
-  ctx.fillText('Hostel Community Hub', posterW / 2, 174)
+  ctx.fillText('Hostel Community Hub', posterW / 2, 130)
 
-  // QR code container frame
+  // QR code centered directly on white canvas (no outer box border)
   const qrX = (posterW - qrSize) / 2
-  const qrY = 222
-  drawRoundedRect(ctx, qrX - 18, qrY - 18, qrSize + 36, qrSize + 36, 24)
-  ctx.fillStyle = '#ffffff'
-  ctx.fill()
-  ctx.lineWidth = 2.5
-  ctx.strokeStyle = '#e4dbd0'
-  ctx.stroke()
-
+  const qrY = 166
   ctx.drawImage(qrCanvas, qrX, qrY, qrSize, qrSize)
 
-  // Centered logo badge inside QR (safe with Error Correction Level H)
+  // Centered logo inside QR (safe with Error Correction Level H)
   if (logoImg) {
-    const badgeSize = 112
+    const badgeSize = 108
     const bx = (posterW - badgeSize) / 2
     const by = qrY + (qrSize - badgeSize) / 2
-    drawRoundedRect(ctx, bx - 10, by - 10, badgeSize + 20, badgeSize + 20, 22)
+    drawRoundedRect(ctx, bx - 8, by - 8, badgeSize + 16, badgeSize + 16, 18)
     ctx.fillStyle = '#ffffff'
     ctx.fill()
-    ctx.lineWidth = 3
-    ctx.strokeStyle = '#e4dbd0'
-    ctx.stroke()
     ctx.save()
-    drawRoundedRect(ctx, bx, by, badgeSize, badgeSize, 16)
+    drawRoundedRect(ctx, bx, by, badgeSize, badgeSize, 14)
     ctx.clip()
     ctx.drawImage(logoImg, bx, by, badgeSize, badgeSize)
     ctx.restore()
@@ -119,11 +93,11 @@ async function generateBrandedQrPoster(targetUrl) {
   // Bottom greeting: Welcome to our Family
   ctx.fillStyle = '#d62828'
   ctx.font = '800 38px "Plus Jakarta Sans", "Segoe UI", Arial, sans-serif'
-  ctx.fillText('Welcome to our Family', posterW / 2, 796)
+  ctx.fillText('Welcome to our Family', posterW / 2, 718)
 
   ctx.fillStyle = '#6b6158'
   ctx.font = '500 20px "Plus Jakarta Sans", "Segoe UI", Arial, sans-serif'
-  ctx.fillText('Scan to open & Add to Home Screen', posterW / 2, 840)
+  ctx.fillText('Scan to open & Add to Home Screen', posterW / 2, 762)
 
   return canvas.toDataURL('image/png')
 }
