@@ -1,4 +1,4 @@
-const ASSET_CACHE = 'anbin-illam-assets-v2'
+const ASSET_CACHE = 'anbin-illam-assets-v3'
 
 self.addEventListener('install', () => {
   self.skipWaiting()
@@ -86,8 +86,8 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title, {
       body: payload.body,
-      icon: '/icons/icon-192.png',
-      badge: '/icons/badge-96.png',
+      icon: '/icons/icon-192.png?v=3',
+      badge: '/icons/badge-96.png?v=3',
       tag: payload.tag,
       renotify: true,
       vibrate: [160, 80, 160],

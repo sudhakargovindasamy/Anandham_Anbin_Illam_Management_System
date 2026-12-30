@@ -21,7 +21,7 @@ function loadLogoImage() {
     const img = new Image()
     img.onload = () => resolve(img)
     img.onerror = () => resolve(null)
-    img.src = '/icons/icon-192.png'
+    img.src = '/icons/icon-192.png?v=3'
   })
 }
 

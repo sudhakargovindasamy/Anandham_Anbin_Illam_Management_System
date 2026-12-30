@@ -95,7 +95,7 @@ export function InstallAppBanner() {
   return (
     <aside className="install-app-banner no-print" role="region" aria-label="Install Anbin Illam App">
       <img
-        src="/icons/icon-192.png"
+        src="/icons/icon-192.png?v=3"
         alt="Anbin Illam"
         className="install-app-icon"
         width={42}
