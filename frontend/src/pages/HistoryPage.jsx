@@ -154,6 +154,7 @@ export function HistoryPage() {
                 <div className="duty-person-main" style={{ marginTop: '0.65rem' }}>
                   <MemberAvatar
                     name={r.member?.fullName}
+                    src={r.member?.profilePhoto}
                     tone={r.assignmentType === 'COOKING' ? 'cooking' : 'cleaning'}
                     size={28}
                   />
@@ -214,6 +215,7 @@ export function HistoryPage() {
                   <div className="row-wrap" style={{ gap: '0.45rem' }}>
                     <MemberAvatar
                       name={r.member?.fullName}
+                      src={r.member?.profilePhoto}
                       tone={r.assignmentType === 'COOKING' ? 'cooking' : 'cleaning'}
                       size={26}
                     />

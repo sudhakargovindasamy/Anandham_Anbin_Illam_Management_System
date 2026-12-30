@@ -161,6 +161,16 @@ public class RotationCycleService {
         return recordCleaningReplacement(activeMembers, newMember);
     }
 
+    public long startFreshCycle(AssignmentType type) {
+        RotationState state = rotationStateRepository.findById(type)
+                .orElseGet(() -> rotationStateRepository.save(new RotationState(type, 1L)));
+        long maxProgressCycle = progressRepository.findMaxCycleNumberByType(type).orElse(0L);
+        long freshCycle = Math.max(state.getCurrentCycle(), maxProgressCycle) + 1L;
+        state.setCurrentCycle(freshCycle);
+        rotationStateRepository.save(state);
+        return freshCycle;
+    }
+
     public void releaseCleaningCycleSlot(Member member, Long rotationCycle) {
         if (member == null) {
             return;

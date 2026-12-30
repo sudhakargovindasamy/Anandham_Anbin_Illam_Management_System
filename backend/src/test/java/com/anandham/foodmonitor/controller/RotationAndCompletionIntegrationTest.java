@@ -19,6 +19,7 @@ import com.anandham.foodmonitor.entity.User;
 import com.anandham.foodmonitor.repository.AssignmentHistoryRepository;
 import com.anandham.foodmonitor.repository.CleaningAssignmentRepository;
 import com.anandham.foodmonitor.repository.CookingAssignmentRepository;
+import com.anandham.foodmonitor.repository.CookingTeamTemplateRepository;
 import com.anandham.foodmonitor.repository.FoodRecordRepository;
 import com.anandham.foodmonitor.repository.MemberRepository;
 import com.anandham.foodmonitor.repository.NotificationRepository;
@@ -89,6 +90,9 @@ class RotationAndCompletionIntegrationTest {
 
     @Autowired
     private CookingAssignmentRepository cookingAssignmentRepository;
+
+    @Autowired
+    private CookingTeamTemplateRepository cookingTeamTemplateRepository;
 
     @Autowired
     private RotationCycleProgressRepository rotationCycleProgressRepository;
@@ -261,7 +265,7 @@ class RotationAndCompletionIntegrationTest {
         Member m3 = createMember("ANF-C03", "Cleaner One", "9876570003", LocalDate.of(2026, 1, 3), MemberStatus.ACTIVE, "cleaner_one");
         Member m4 = createMember("ANF-C04", "Outsider", "9876570004", LocalDate.of(2026, 1, 4), MemberStatus.ACTIVE, "outsider");
 
-        LocalDate targetDate = LocalDate.of(2027, 3, 1);
+        LocalDate targetDate = LocalDate.now();
         JsonNode cookRes = generateCooking(targetDate, targetDate);
         long cookingId = cookRes.get("createdAssignments").get(0).get("id").asLong();
         assertThat(cookRes.get("createdAssignments").get(0).get("cooks").get(0).get("member").get("id").asLong())
@@ -369,7 +373,7 @@ class RotationAndCompletionIntegrationTest {
         createMember("ANF-X02", "Beta", "9876560002", LocalDate.of(2026, 1, 2), MemberStatus.ACTIVE, "beta_x");
         Member gamma = createMember("ANF-X03", "Gamma", "9876560003", LocalDate.of(2026, 1, 3), MemberStatus.ACTIVE, "gamma_x");
 
-        LocalDate target = LocalDate.of(2027, 4, 1);
+        LocalDate target = LocalDate.now();
         JsonNode cookRes = generateCooking(target, target);
         long cookingId = cookRes.get("createdAssignments").get(0).get("id").asLong();
 
@@ -602,11 +606,11 @@ class RotationAndCompletionIntegrationTest {
                 .andExpect(status().isOk());
         assertThat(cookingAssignmentRepository.count()).isEqualTo(2L);
 
-        // Completing Day 2 (final pending duty) automatically generates next 2-day round-robin cooking cycle
+        // Completing Day 2 (future date, closed by admin) automatically generates next 2-day round-robin cooking cycle
         String cook3Token = loginAndExtractToken("CK-AU03", "Pass12345!");
         saveFoodForDate(cook3Token, today.plusDays(1));
         mockMvc.perform(patch("/api/cooking-assignments/{id}/status", day2Id)
-                        .header("Authorization", "Bearer " + cook3Token)
+                        .header("Authorization", "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("status", "COMPLETED"))))
                 .andExpect(status().isOk());
@@ -622,6 +626,217 @@ class RotationAndCompletionIntegrationTest {
         allRows.get(2).getMembers().forEach(s -> cycle2Members.add(s.getMember().getId()));
         allRows.get(3).getMembers().forEach(s -> cycle2Members.add(s.getMember().getId()));
         assertThat(cycle2Members).containsExactlyInAnyOrder(m1.getId(), m2.getId(), m3.getId(), m4.getId());
+    }
+
+    @Test
+    void shouldPreserveAdminAssignedCookingTeamsAfterOneOffReplacementAndExcludeDeactivatedMembers() throws Exception {
+        Member m1 = createMember("CK-TM01", "Team Cook 1", "9711000201", LocalDate.now().minusDays(5), MemberStatus.ACTIVE, "ck_tm_1");
+        Member m2 = createMember("CK-TM02", "Team Cook 2", "9711000202", LocalDate.now().minusDays(4), MemberStatus.ACTIVE, "ck_tm_2");
+        Member m3 = createMember("CK-TM03", "Team Cook 3", "9711000203", LocalDate.now().minusDays(3), MemberStatus.ACTIVE, "ck_tm_3");
+        Member m4 = createMember("CK-TM04", "Team Cook 4", "9711000204", LocalDate.now().minusDays(2), MemberStatus.ACTIVE, "ck_tm_4");
+        Member m5 = createMember("CK-TM05", "Team Cook 5", "9711000205", LocalDate.now().minusDays(1), MemberStatus.ACTIVE, "ck_tm_5");
+
+        LocalDate today = LocalDate.now();
+        MvcResult bulkRes = mockMvc.perform(post("/api/cooking-assignments/manual-bulk")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "entries", List.of(
+                                        Map.of("assignmentDate", today.toString(),
+                                                "memberIds", List.of(m1.getId(), m2.getId()),
+                                                "allowSameDayOverlap", true),
+                                        Map.of("assignmentDate", today.plusDays(1).toString(),
+                                                "memberIds", List.of(m3.getId(), m4.getId()),
+                                                "allowSameDayOverlap", true))))))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        JsonNode created = objectMapper.readTree(bulkRes.getResponse().getContentAsString());
+        long day1Id = created.get(0).get("id").asLong();
+        long day2Id = created.get(1).get("id").asLong();
+
+        // In Cycle 1, m2 is unavailable so Admin replaces m2 with m5 on Day 1 only
+        mockMvc.perform(put("/api/cooking-assignments/{id}/reassign", day1Id)
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "slotOrder", 2,
+                                "newMemberId", m5.getId(),
+                                "reason", "m2 unavailable today"))))
+                .andExpect(status().isOk());
+
+        // Complete Cycle 1 (day 1 = [m1, m5], day 2 = [m3, m4])
+        mockMvc.perform(patch("/api/cooking-assignments/{id}/status", day1Id)
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("status", "COMPLETED"))))
+                .andExpect(status().isOk());
+        mockMvc.perform(patch("/api/cooking-assignments/{id}/status", day2Id)
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("status", "COMPLETED"))))
+                .andExpect(status().isOk());
+
+        // Cycle 2 MUST maintain Admin's originally assigned teams: [m1, m2] and [m3, m4]
+        var afterCycle1 = cookingAssignmentRepository.findAllByOrderByAssignmentDateAsc();
+        assertThat(afterCycle1).hasSize(4);
+        assertThat(afterCycle1.get(2).getMembers().stream().map(s -> s.getMember().getId()).toList())
+                .containsExactly(m1.getId(), m2.getId());
+        assertThat(afterCycle1.get(3).getMembers().stream().map(s -> s.getMember().getId()).toList())
+                .containsExactly(m3.getId(), m4.getId());
+
+        // Deactivate m2 mid-Cycle 2
+        mockMvc.perform(patch("/api/members/{id}/deactivate", m2.getId())
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("INACTIVE"));
+
+        // Complete Cycle 2
+        mockMvc.perform(patch("/api/cooking-assignments/{id}/status", afterCycle1.get(2).getId())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("status", "COMPLETED"))))
+                .andExpect(status().isOk());
+        mockMvc.perform(patch("/api/cooking-assignments/{id}/status", afterCycle1.get(3).getId())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("status", "COMPLETED"))))
+                .andExpect(status().isOk());
+
+        // Cycle 3 MUST exclude deactivated m2, backfill m1 with active m5, and keep [m3, m4] intact
+        var afterCycle2 = cookingAssignmentRepository.findAllByOrderByAssignmentDateAsc();
+        assertThat(afterCycle2).hasSize(6);
+        assertThat(afterCycle2.get(4).getMembers().stream().map(s -> s.getMember().getId()).toList())
+                .containsExactly(m1.getId(), m5.getId());
+        assertThat(afterCycle2.get(5).getMembers().stream().map(s -> s.getMember().getId()).toList())
+                .containsExactly(m3.getId(), m4.getId());
+    }
+
+    @Test
+    void shouldPostponePendingCookingAndCleaningDutiesByOneDayAndShiftFollowingFlow() throws Exception {
+        Member m1 = createMember("PP-01", "Arun", "9711000301", LocalDate.now().minusDays(4), MemberStatus.ACTIVE, "pp_1");
+        Member m2 = createMember("PP-02", "Bala", "9711000302", LocalDate.now().minusDays(3), MemberStatus.ACTIVE, "pp_2");
+        Member m3 = createMember("PP-03", "Chitra", "9711000303", LocalDate.now().minusDays(2), MemberStatus.ACTIVE, "pp_3");
+        Member m4 = createMember("PP-04", "Divya", "9711000304", LocalDate.now().minusDays(1), MemberStatus.ACTIVE, "pp_4");
+        String memberToken = loginAndExtractToken("PP-01", "Pass12345!");
+
+        LocalDate today = LocalDate.now();
+        MvcResult cookBulk = mockMvc.perform(post("/api/cooking-assignments/manual-bulk")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "entries", List.of(
+                                        Map.of("assignmentDate", today.toString(),
+                                                "memberIds", List.of(m1.getId(), m2.getId()),
+                                                "allowSameDayOverlap", true),
+                                        Map.of("assignmentDate", today.plusDays(1).toString(),
+                                                "memberIds", List.of(m3.getId(), m4.getId()),
+                                                "allowSameDayOverlap", true))))))
+                .andExpect(status().isOk())
+                .andReturn();
+        long cookDay0Id = objectMapper.readTree(cookBulk.getResponse().getContentAsString()).get(0).get("id").asLong();
+
+        MvcResult cleanGen = mockMvc.perform(post("/api/cleaning-assignments/auto-generate")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "startOption", "TODAY",
+                                "allowSameDayOverlap", true))))
+                .andExpect(status().isOk())
+                .andReturn();
+        long cleanDay0Id = objectMapper.readTree(cleanGen.getResponse().getContentAsString())
+                .get("createdAssignments").get(0).get("id").asLong();
+
+        // Members cannot postpone
+        mockMvc.perform(post("/api/cooking-assignments/{id}/postpone", cookDay0Id)
+                        .header("Authorization", "Bearer " + memberToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("reason", "Outside food"))))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/cleaning-assignments/{id}/postpone", cleanDay0Id)
+                        .header("Authorization", "Bearer " + memberToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("reason", "Event"))))
+                .andExpect(status().isForbidden());
+
+        // Admin postpones today's cooking -> Day 0 becomes Day 1, Day 1 becomes Day 2
+        mockMvc.perform(post("/api/cooking-assignments/{id}/postpone", cookDay0Id)
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("reason", "Outside food"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2));
+
+        var cookRows = cookingAssignmentRepository.findAllByOrderByAssignmentDateAsc();
+        assertThat(cookRows.get(0).getAssignmentDate()).isEqualTo(today.plusDays(1));
+        assertThat(cookRows.get(0).getMembers().stream().map(s -> s.getMember().getId()).toList())
+                .containsExactly(m1.getId(), m2.getId());
+        assertThat(cookRows.get(0).getNotes()).contains("Outside food");
+        assertThat(cookRows.get(1).getAssignmentDate()).isEqualTo(today.plusDays(2));
+        assertThat(cookRows.get(1).getMembers().stream().map(s -> s.getMember().getId()).toList())
+                .containsExactly(m3.getId(), m4.getId());
+
+        // Non-today cooking duty cannot be postponed -> 409 Conflict
+        mockMvc.perform(post("/api/cooking-assignments/{id}/postpone", cookRows.get(0).getId())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("reason", "Trying future date"))))
+                .andExpect(status().isConflict());
+
+        // Admin postpones today's cleaning -> Day 0..3 become Day 1..4 preserving exact pre-postpone order
+        List<String> originalCleanOrder = cleaningAssignmentRepository
+                .findByStatusNotOrderByAssignmentDateAsc(AssignmentStatus.REMOVED)
+                .stream()
+                .map(a -> a.getMember().getFullName())
+                .toList();
+
+        mockMvc.perform(post("/api/cleaning-assignments/{id}/postpone", cleanDay0Id)
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("reason", "Hostel event"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(4));
+
+        var cleanRows = cleaningAssignmentRepository.findByStatusNotOrderByAssignmentDateAsc(AssignmentStatus.REMOVED);
+        assertThat(cleanRows.get(0).getAssignmentDate()).isEqualTo(today.plusDays(1));
+        assertThat(cleanRows.get(3).getAssignmentDate()).isEqualTo(today.plusDays(4));
+        assertThat(cleanRows.stream().map(a -> a.getMember().getFullName()).toList())
+                .containsExactlyElementsOf(originalCleanOrder);
+        assertThat(cleanRows.get(0).getNotes()).contains("Hostel event");
+
+        // Non-today cleaning duty cannot be postponed -> 409 Conflict
+        mockMvc.perform(post("/api/cleaning-assignments/{id}/postpone", cleanRows.get(0).getId())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("reason", "Trying future date"))))
+                .andExpect(status().isConflict());
+
+        // Delegated Finance Manager CAN postpone today's Cooking & Cleaning duties
+        mockMvc.perform(patch("/api/members/{id}/finance-manager", m2.getId())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("enabled", true))))
+                .andExpect(status().isOk());
+        String financeToken = loginAndExtractToken("PP-02", "Pass12345!");
+
+        // Create fresh today cooking & cleaning rows to test Finance Manager postpone
+        var todayCook = cookingAssignmentRepository.findById(cookDay0Id).orElseThrow();
+        todayCook.setAssignmentDate(today);
+        cookingAssignmentRepository.saveAndFlush(todayCook);
+        var todayClean = cleaningAssignmentRepository.findById(cleanDay0Id).orElseThrow();
+        todayClean.setAssignmentDate(today);
+        cleaningAssignmentRepository.saveAndFlush(todayClean);
+
+        mockMvc.perform(post("/api/cooking-assignments/{id}/postpone", cookDay0Id)
+                        .header("Authorization", "Bearer " + financeToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("reason", "FM outside food"))))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/cleaning-assignments/{id}/postpone", cleanDay0Id)
+                        .header("Authorization", "Bearer " + financeToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("reason", "FM event"))))
+                .andExpect(status().isOk());
     }
 
     private void saveFoodForDate(String token, LocalDate date) throws Exception {
@@ -705,6 +920,7 @@ class RotationAndCompletionIntegrationTest {
         assignmentHistoryRepository.deleteAll();
         foodRecordRepository.deleteAll();
         cleaningAssignmentRepository.deleteAll();
+        cookingTeamTemplateRepository.deleteAll();
         cookingAssignmentRepository.deleteAll();
         rotationCycleProgressRepository.deleteAll();
         rotationStateRepository.save(new RotationState(AssignmentType.COOKING, 1L));

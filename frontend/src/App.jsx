@@ -9,7 +9,9 @@ const CookingPage = lazy(() => import('./pages/CookingPage').then((m) => ({ defa
 const CleaningPage = lazy(() => import('./pages/CleaningPage').then((m) => ({ default: m.CleaningPage })))
 const FoodPage = lazy(() => import('./pages/FoodPage').then((m) => ({ default: m.FoodPage })))
 const BillingPage = lazy(() => import('./pages/BillingPage').then((m) => ({ default: m.BillingPage })))
+const ExpensePage = lazy(() => import('./pages/ExpensePage').then((m) => ({ default: m.ExpensePage })))
 const MembersPage = lazy(() => import('./pages/MembersPage').then((m) => ({ default: m.MembersPage })))
+const DatabasePage = lazy(() => import('./pages/DatabasePage').then((m) => ({ default: m.DatabasePage })))
 const NotificationsPage = lazy(() =>
   import('./pages/NotificationsPage').then((m) => ({ default: m.NotificationsPage }))
 )
@@ -37,11 +39,20 @@ export function App() {
           <Route path="/cleaning" element={<CleaningPage />} />
           <Route path="/food" element={<FoodPage />} />
           <Route path="/billing" element={<BillingPage />} />
+          <Route path="/expense" element={<ExpensePage />} />
           <Route
             path="/members"
             element={
               <ProtectedRoute requiredRole="ADMIN">
                 <MembersPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/database"
+            element={
+              <ProtectedRoute requiredRole="ADMIN">
+                <DatabasePage />
               </ProtectedRoute>
             }
           />

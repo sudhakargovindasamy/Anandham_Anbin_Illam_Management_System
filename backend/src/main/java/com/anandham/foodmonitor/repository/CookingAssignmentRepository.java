@@ -22,6 +22,9 @@ public interface CookingAssignmentRepository extends JpaRepository<CookingAssign
 
     List<CookingAssignment> findByAssignmentDateBetweenOrderByAssignmentDateAsc(LocalDate startDate, LocalDate endDate);
 
+    List<CookingAssignment> findByAssignmentDateGreaterThanEqualAndStatusOrderByAssignmentDateAsc(
+            LocalDate startDate, AssignmentStatus status);
+
     @Query("""
             SELECT DISTINCT ca FROM CookingAssignment ca
             JOIN ca.members m

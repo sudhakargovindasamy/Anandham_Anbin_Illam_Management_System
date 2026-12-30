@@ -37,4 +37,12 @@ public class CurrentUserService {
     public boolean isAdmin(User user) {
         return user.getRole().getName() == RoleName.ADMIN;
     }
+
+    public boolean canManageFinance(User user) {
+        return user != null && (isAdmin(user) || user.isFinanceManager());
+    }
+
+    public boolean canManageFinance() {
+        return canManageFinance(requireCurrentUser());
+    }
 }

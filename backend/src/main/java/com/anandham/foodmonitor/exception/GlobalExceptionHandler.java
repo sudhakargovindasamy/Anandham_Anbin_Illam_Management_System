@@ -46,6 +46,11 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.BAD_REQUEST, ex.getMessage(), request, null);
     }
 
+    @ExceptionHandler(OcrServiceException.class)
+    public ResponseEntity<ApiErrorResponse> handleOcrService(OcrServiceException ex, HttpServletRequest request) {
+        return build(ex.getStatus(), ex.getMessage(), request, null);
+    }
+
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class})
     public ResponseEntity<ApiErrorResponse> handleMalformedRequest(Exception ex, HttpServletRequest request) {
         return build(HttpStatus.BAD_REQUEST, "Invalid request parameter or JSON payload", request, null);

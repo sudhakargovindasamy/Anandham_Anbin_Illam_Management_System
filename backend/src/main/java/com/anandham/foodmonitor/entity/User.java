@@ -42,6 +42,9 @@ public class User {
     @Column(name = "must_change_password", nullable = false)
     private boolean mustChangePassword = false;
 
+    @Column(name = "finance_manager", nullable = false)
+    private boolean financeManager = false;
+
     @Column(name = "profile_photo", columnDefinition = "TEXT")
     private String profilePhoto;
 
@@ -113,6 +116,14 @@ public class User {
 
     public void setMustChangePassword(boolean mustChangePassword) {
         this.mustChangePassword = mustChangePassword;
+    }
+
+    public boolean isFinanceManager() {
+        return financeManager;
+    }
+
+    public void setFinanceManager(boolean financeManager) {
+        this.financeManager = financeManager;
     }
 
     public String getProfilePhoto() {

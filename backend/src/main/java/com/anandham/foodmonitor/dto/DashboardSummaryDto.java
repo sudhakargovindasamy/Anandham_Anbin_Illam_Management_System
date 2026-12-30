@@ -27,6 +27,7 @@ public record DashboardSummaryDto(
             String memberCode,
             String fullName,
             String status,
+            String profilePhoto,
             long cookingCount,
             long cleaningCount,
             long totalResponsibilities,

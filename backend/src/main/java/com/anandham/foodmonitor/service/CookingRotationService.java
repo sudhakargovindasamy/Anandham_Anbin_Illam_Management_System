@@ -4,6 +4,7 @@ import com.anandham.foodmonitor.dto.CookingAssignmentDto;
 import com.anandham.foodmonitor.dto.GenerateScheduleRequest;
 import com.anandham.foodmonitor.dto.ManualBulkCookingAssignmentRequest;
 import com.anandham.foodmonitor.dto.ManualCookingAssignmentRequest;
+import com.anandham.foodmonitor.dto.PostponeAssignmentRequest;
 import com.anandham.foodmonitor.dto.ReassignCookRequest;
 import com.anandham.foodmonitor.dto.ScheduleGenerationResponse;
 import com.anandham.foodmonitor.dto.UpdateAssignmentStatusRequest;
@@ -12,6 +13,8 @@ import com.anandham.foodmonitor.entity.AssignmentType;
 import com.anandham.foodmonitor.entity.CleaningAssignment;
 import com.anandham.foodmonitor.entity.CookingAssignment;
 import com.anandham.foodmonitor.entity.CookingAssignmentMember;
+import com.anandham.foodmonitor.entity.CookingTeamTemplate;
+import com.anandham.foodmonitor.entity.CookingTeamTemplateMember;
 import com.anandham.foodmonitor.entity.FoodRecord;
 import com.anandham.foodmonitor.entity.Member;
 import com.anandham.foodmonitor.entity.MemberStatus;
@@ -21,6 +24,7 @@ import com.anandham.foodmonitor.exception.BusinessConflictException;
 import com.anandham.foodmonitor.exception.ResourceNotFoundException;
 import com.anandham.foodmonitor.repository.CleaningAssignmentRepository;
 import com.anandham.foodmonitor.repository.CookingAssignmentRepository;
+import com.anandham.foodmonitor.repository.CookingTeamTemplateRepository;
 import com.anandham.foodmonitor.repository.FoodRecordRepository;
 import com.anandham.foodmonitor.repository.MemberRepository;
 import com.anandham.foodmonitor.security.CurrentUserService;
@@ -28,9 +32,12 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -42,6 +49,7 @@ public class CookingRotationService {
     private static final long COOKING_LOCK_KEY = 420101L;
 
     private final CookingAssignmentRepository cookingAssignmentRepository;
+    private final CookingTeamTemplateRepository cookingTeamTemplateRepository;
     private final CleaningAssignmentRepository cleaningAssignmentRepository;
     private final FoodRecordRepository foodRecordRepository;
     private final MemberRepository memberRepository;
@@ -54,6 +62,7 @@ public class CookingRotationService {
 
     public CookingRotationService(
             CookingAssignmentRepository cookingAssignmentRepository,
+            CookingTeamTemplateRepository cookingTeamTemplateRepository,
             CleaningAssignmentRepository cleaningAssignmentRepository,
             FoodRecordRepository foodRecordRepository,
             MemberRepository memberRepository,
@@ -64,6 +73,7 @@ public class CookingRotationService {
             CurrentUserService currentUserService,
             DtoMapper dtoMapper) {
         this.cookingAssignmentRepository = cookingAssignmentRepository;
+        this.cookingTeamTemplateRepository = cookingTeamTemplateRepository;
         this.cleaningAssignmentRepository = cleaningAssignmentRepository;
         this.foodRecordRepository = foodRecordRepository;
         this.memberRepository = memberRepository;
@@ -79,10 +89,8 @@ public class CookingRotationService {
     public List<CookingAssignmentDto> getAssignments(LocalDate fromDate, LocalDate toDate) {
         LocalDate start = fromDate != null ? fromDate : LocalDate.now().minusDays(7);
         LocalDate end = toDate != null ? toDate : start.plusDays(14);
-        return cookingAssignmentRepository.findByAssignmentDateBetweenOrderByAssignmentDateAsc(start, end)
-                .stream()
-                .map(dtoMapper::toCookingDto)
-                .toList();
+        return dtoMapper.toCookingDtos(
+                cookingAssignmentRepository.findByAssignmentDateBetweenOrderByAssignmentDateAsc(start, end));
     }
 
     @Transactional(readOnly = true)
@@ -98,10 +106,8 @@ public class CookingRotationService {
         if (current.getMember() == null) {
             return List.of();
         }
-        return cookingAssignmentRepository.findByMemberIdOrderByDateDesc(current.getMember().getId())
-                .stream()
-                .map(dtoMapper::toCookingDto)
-                .toList();
+        return dtoMapper.toCookingDtos(
+                cookingAssignmentRepository.findByMemberIdOrderByDateDesc(current.getMember().getId()));
     }
 
     @Transactional
@@ -202,7 +208,7 @@ public class CookingRotationService {
     public CookingAssignmentDto assignManual(ManualCookingAssignmentRequest request) {
         advisoryLockService.acquireTransactionLock(COOKING_LOCK_KEY);
         User currentUser = currentUserService.requireCurrentUser();
-        return assignManualSingleInternal(request, currentUser);
+        return assignManualSingleInternal(request, currentUser, true);
     }
 
     @Transactional
@@ -211,19 +217,24 @@ public class CookingRotationService {
         User currentUser = currentUserService.requireCurrentUser();
 
         Set<LocalDate> seenDates = new HashSet<>();
-        List<CookingAssignmentDto> results = new ArrayList<>(request.entries().size());
-        for (ManualCookingAssignmentRequest entry : request.entries()) {
+        List<ManualCookingAssignmentRequest> sortedEntries = request.entries().stream()
+                .sorted(Comparator.comparing(ManualCookingAssignmentRequest::assignmentDate))
+                .toList();
+        List<CookingAssignmentDto> results = new ArrayList<>(sortedEntries.size());
+        for (ManualCookingAssignmentRequest entry : sortedEntries) {
             if (!seenDates.add(entry.assignmentDate())) {
                 throw new BadRequestException("Duplicate cooking date in request: " + entry.assignmentDate());
             }
-            results.add(assignManualSingleInternal(entry, currentUser));
+            results.add(assignManualSingleInternal(entry, currentUser, false));
         }
+        replaceCookingTeamTemplates(sortedEntries, currentUser);
         return results;
     }
 
     private CookingAssignmentDto assignManualSingleInternal(
             ManualCookingAssignmentRequest request,
-            User currentUser) {
+            User currentUser,
+            boolean syncTemplate) {
         LocalDate date = request.assignmentDate();
         Set<Long> uniqueIds = new HashSet<>();
         List<Member> selectedMembers = new ArrayList<>(request.memberIds().size());
@@ -327,6 +338,10 @@ public class CookingRotationService {
                 rotationCycleService.recordCookingAssignments(activeMembers, newlyAddedCooks);
             }
 
+            if (syncTemplate) {
+                upsertTemplateForSingleAssignment(previousIds, selectedMembers, currentUser);
+            }
+
             return dtoMapper.toCookingDto(saved);
         }
 
@@ -359,7 +374,65 @@ public class CookingRotationService {
         List<Member> activeMembers = memberRepository.findByStatusOrderByRegistrationDateAscIdAsc(MemberStatus.ACTIVE);
         rotationCycleService.recordCookingAssignments(activeMembers, selectedMembers);
 
+        if (syncTemplate) {
+            upsertTemplateForSingleAssignment(Set.of(), selectedMembers, currentUser);
+        }
+
         return dtoMapper.toCookingDto(saved);
+    }
+
+    private void replaceCookingTeamTemplates(
+            List<ManualCookingAssignmentRequest> sortedEntries,
+            User currentUser) {
+        cookingTeamTemplateRepository.deleteAll();
+        cookingTeamTemplateRepository.flush();
+
+        int order = 1;
+        for (ManualCookingAssignmentRequest entry : sortedEntries) {
+            CookingTeamTemplate template = new CookingTeamTemplate();
+            template.setTeamOrder(order++);
+            template.setCreatedByUser(currentUser);
+            for (int i = 0; i < entry.memberIds().size(); i++) {
+                Member member = memberRepository.findById(entry.memberIds().get(i)).orElseThrow();
+                template.addMemberSlot(member, (short) (i + 1));
+            }
+            cookingTeamTemplateRepository.save(template);
+        }
+    }
+
+    private void upsertTemplateForSingleAssignment(
+            Set<Long> previousIds,
+            List<Member> selectedMembers,
+            User currentUser) {
+        List<CookingTeamTemplate> templates = cookingTeamTemplateRepository.findAllByOrderByTeamOrderAsc();
+        if (!previousIds.isEmpty()) {
+            for (CookingTeamTemplate template : templates) {
+                Set<Long> templateIds = template.getMembers().stream()
+                        .map(slot -> slot.getMember().getId())
+                        .collect(Collectors.toSet());
+                if (templateIds.equals(previousIds)) {
+                    template.getMembers().clear();
+                    cookingTeamTemplateRepository.saveAndFlush(template);
+                    for (int i = 0; i < selectedMembers.size(); i++) {
+                        template.addMemberSlot(selectedMembers.get(i), (short) (i + 1));
+                    }
+                    template.setCreatedByUser(currentUser);
+                    cookingTeamTemplateRepository.save(template);
+                    return;
+                }
+            }
+        }
+
+        int nextOrder = templates.isEmpty()
+                ? 1
+                : templates.get(templates.size() - 1).getTeamOrder() + 1;
+        CookingTeamTemplate template = new CookingTeamTemplate();
+        template.setTeamOrder(nextOrder);
+        template.setCreatedByUser(currentUser);
+        for (int i = 0; i < selectedMembers.size(); i++) {
+            template.addMemberSlot(selectedMembers.get(i), (short) (i + 1));
+        }
+        cookingTeamTemplateRepository.save(template);
     }
 
     private String formatOtherNames(Member self, List<Member> members) {
@@ -442,6 +515,104 @@ public class CookingRotationService {
     }
 
     @Transactional
+    public List<CookingAssignmentDto> postponeAndShiftSchedule(
+            Long assignmentId,
+            PostponeAssignmentRequest request) {
+        advisoryLockService.acquireTransactionLock(COOKING_LOCK_KEY);
+        User currentUser = currentUserService.requireCurrentUser();
+
+        CookingAssignment target = cookingAssignmentRepository.findByIdForUpdate(assignmentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Cooking assignment not found"));
+        if (target.getStatus() != AssignmentStatus.PENDING) {
+            throw new BusinessConflictException("Only PENDING cooking duties can be postponed");
+        }
+
+        LocalDate originalDate = target.getAssignmentDate();
+        LocalDate today = LocalDate.now();
+        if (!originalDate.isEqual(today)) {
+            throw new BusinessConflictException(
+                    "Only today's cooking duty (" + today + ") can be postponed. Selected date is "
+                            + originalDate + ".");
+        }
+        String reason = (request != null && request.reason() != null && !request.reason().isBlank())
+                ? request.reason().trim()
+                : "Postponed to next day (no cooking today)";
+
+        List<CookingAssignment> toShift = cookingAssignmentRepository
+                .findByAssignmentDateGreaterThanEqualAndStatusOrderByAssignmentDateAsc(
+                        originalDate, AssignmentStatus.PENDING);
+        Set<LocalDate> occupiedCompletedDates = cookingAssignmentRepository
+                .findByAssignmentDateGreaterThanEqualAndStatusOrderByAssignmentDateAsc(
+                        originalDate.plusDays(1), AssignmentStatus.COMPLETED)
+                .stream()
+                .map(CookingAssignment::getAssignmentDate)
+                .collect(Collectors.toSet());
+
+        List<LocalDate> newDates = new ArrayList<>(toShift.size());
+        LocalDate nextCursor = originalDate.plusDays(1);
+        for (CookingAssignment row : toShift) {
+            LocalDate desired = row.getAssignmentDate().plusDays(1);
+            if (desired.isBefore(nextCursor)) {
+                desired = nextCursor;
+            }
+            while (occupiedCompletedDates.contains(desired)) {
+                desired = desired.plusDays(1);
+            }
+            newDates.add(desired);
+            nextCursor = desired.plusDays(1);
+        }
+
+        // Pass 1: move to far-future temporary dates to prevent UNIQUE(assignment_date) collisions
+        LocalDate tempBase = LocalDate.of(2199, 1, 1);
+        for (int i = 0; i < toShift.size(); i++) {
+            toShift.get(i).setAssignmentDate(tempBase.plusDays(i));
+        }
+        cookingAssignmentRepository.saveAllAndFlush(toShift);
+
+        // Pass 2: assign final shifted dates preserving exact team order
+        for (int i = 0; i < toShift.size(); i++) {
+            CookingAssignment row = toShift.get(i);
+            row.setAssignmentDate(newDates.get(i));
+            if (row.getId().equals(target.getId())) {
+                String noteText = "Postponed from " + originalDate + ": " + reason;
+                String existingNote = row.getNotes();
+                row.setNotes(existingNote == null || existingNote.isBlank()
+                        ? noteText
+                        : existingNote + " | " + noteText);
+            }
+        }
+        List<CookingAssignment> saved = cookingAssignmentRepository.saveAllAndFlush(toShift);
+
+        for (int i = 0; i < saved.size(); i++) {
+            CookingAssignment row = saved.get(i);
+            LocalDate newDate = newDates.get(i);
+            boolean isPrimary = row.getId().equals(target.getId());
+            String detail = isPrimary
+                    ? "Postponed from " + originalDate + " to " + newDate + " by admin '"
+                            + currentUser.getUsername() + "'. Reason: " + reason
+                    : "Shifted forward to " + newDate + " due to postponement on " + originalDate
+                            + " (by admin '" + currentUser.getUsername() + "'). Reason: " + reason;
+            for (CookingAssignmentMember slot : row.getMembers()) {
+                historyService.record(
+                        AssignmentType.COOKING,
+                        newDate,
+                        slot.getMember(),
+                        isPrimary ? "POSTPONED" : "SHIFTED",
+                        currentUser,
+                        detail);
+                notificationService.notifyAssignmentChanged(
+                        slot.getMember(),
+                        "Cooking",
+                        newDate,
+                        isPrimary
+                                ? "Your cooking duty on " + originalDate + " was postponed to " + newDate + " (" + reason + ")."
+                                : "Your cooking duty was shifted to " + newDate + " because " + originalDate + " was postponed.");
+            }
+        }
+        return dtoMapper.toCookingDtos(saved);
+    }
+
+    @Transactional
     public CookingAssignmentDto updateStatus(Long assignmentId, UpdateAssignmentStatusRequest request) {
         if (request.status() == AssignmentStatus.COMPLETED) {
             advisoryLockService.acquireTransactionLock(COOKING_LOCK_KEY);
@@ -469,6 +640,18 @@ public class CookingRotationService {
             }
             if (previousStatus == AssignmentStatus.COMPLETED && requestedStatus == AssignmentStatus.COMPLETED) {
                 throw new BusinessConflictException("This cooking assignment is already marked completed");
+            }
+            LocalDate today = LocalDate.now();
+            if (requestedStatus == AssignmentStatus.COMPLETED && !assignment.getAssignmentDate().isEqual(today)) {
+                if (assignment.getAssignmentDate().isAfter(today)) {
+                    throw new BusinessConflictException(
+                            "You can only mark cooking duty completed on its scheduled date ("
+                                    + assignment.getAssignmentDate() + ").");
+                }
+                throw new BusinessConflictException(
+                        "This cooking duty is past its scheduled date ("
+                                + assignment.getAssignmentDate()
+                                + "). Only an admin can mark it completed.");
             }
             if (requestedStatus == AssignmentStatus.COMPLETED && !hasCompleteFoodDetails(assignment.getAssignmentDate())) {
                 throw new BusinessConflictException(
@@ -562,6 +745,13 @@ public class CookingRotationService {
         LocalDate latestDate = cookingAssignmentRepository.findMaxAssignmentDate()
                 .orElse(completedAssignment.getAssignmentDate());
         LocalDate nextStartDate = latestDate.plusDays(1).isBefore(today) ? today : latestDate.plusDays(1);
+
+        List<CookingTeamTemplate> templates = cookingTeamTemplateRepository.findAllByOrderByTeamOrderAsc();
+        if (!templates.isEmpty()) {
+            generateFromTemplatesInternal(templates, nextStartDate, triggeringUser, activeMembers);
+            return;
+        }
+
         long cycleDays = (activeMembers.size() + 1L) / 2L;
         LocalDate nextEndDate = nextStartDate.plusDays(cycleDays - 1L);
 
@@ -572,6 +762,98 @@ public class CookingRotationService {
                 triggeringUser,
                 activeMembers,
                 "Auto-assigned next cooking rotation cycle after all cooking duties completed");
+    }
+
+    private void generateFromTemplatesInternal(
+            List<CookingTeamTemplate> templates,
+            LocalDate startDate,
+            User triggeringUser,
+            List<Member> activeMembers) {
+        Map<Long, Member> activeById = activeMembers.stream()
+                .collect(Collectors.toMap(Member::getId, Function.identity()));
+
+        // Track active members already planned across this cycle's template teams to prefer unassigned active members when backfilling
+        Set<Long> scheduledInCycle = new HashSet<>();
+        for (CookingTeamTemplate template : templates) {
+            for (CookingTeamTemplateMember slot : template.getMembers()) {
+                Long id = slot.getMember().getId();
+                if (activeById.containsKey(id)) {
+                    scheduledInCycle.add(id);
+                }
+            }
+        }
+
+        LocalDate cursorDate = startDate;
+        List<Member> cycleAssignedCooks = new ArrayList<>();
+        boolean generatedAny = false;
+
+        for (CookingTeamTemplate template : templates) {
+            List<Member> teamMembers = new ArrayList<>();
+            Set<Long> teamMemberIds = new HashSet<>();
+
+            for (CookingTeamTemplateMember slot : template.getMembers()) {
+                Member activeMember = activeById.get(slot.getMember().getId());
+                if (activeMember != null && teamMemberIds.add(activeMember.getId())) {
+                    teamMembers.add(activeMember);
+                }
+            }
+
+            // Skip a team day completely if none of its members remain active
+            if (teamMembers.isEmpty()) {
+                continue;
+            }
+
+            // If a partner was deactivated leaving only 1 active cook, backfill Slot 2 from active members
+            if (teamMembers.size() < 2 && activeMembers.size() >= 2) {
+                Member replacement = activeMembers.stream()
+                        .filter(m -> !teamMemberIds.contains(m.getId()) && !scheduledInCycle.contains(m.getId()))
+                        .findFirst()
+                        .orElseGet(() -> activeMembers.stream()
+                                .filter(m -> !teamMemberIds.contains(m.getId()))
+                                .findFirst()
+                                .orElse(null));
+                if (replacement != null) {
+                    teamMembers.add(replacement);
+                    teamMemberIds.add(replacement.getId());
+                    scheduledInCycle.add(replacement.getId());
+                }
+            }
+
+            while (cookingAssignmentRepository.findByAssignmentDate(cursorDate).isPresent()) {
+                cursorDate = cursorDate.plusDays(1);
+            }
+
+            CookingAssignment assignment = new CookingAssignment();
+            assignment.setAssignmentDate(cursorDate);
+            assignment.setStatus(AssignmentStatus.PENDING);
+            assignment.setCreatedByUser(triggeringUser);
+            for (int i = 0; i < teamMembers.size(); i++) {
+                assignment.addMemberSlot(teamMembers.get(i), (short) (i + 1));
+            }
+
+            CookingAssignment saved = cookingAssignmentRepository.save(assignment);
+            for (int i = 0; i < teamMembers.size(); i++) {
+                Member assigned = teamMembers.get(i);
+                String partners = formatOtherNames(assigned, teamMembers);
+                historyService.record(
+                        AssignmentType.COOKING,
+                        saved.getAssignmentDate(),
+                        assigned,
+                        "ASSIGNED",
+                        triggeringUser,
+                        "Auto-assigned next cooking cycle using admin team template (Slot " + (i + 1) + ")"
+                                + (partners.isEmpty() ? "" : " with partner " + partners));
+                notificationService.notifyCookingAssigned(assigned, teamMembers, saved.getAssignmentDate());
+                cycleAssignedCooks.add(assigned);
+            }
+
+            generatedAny = true;
+            cursorDate = cursorDate.plusDays(1);
+        }
+
+        if (generatedAny) {
+            rotationCycleService.recordCookingAssignments(activeMembers, cycleAssignedCooks);
+        }
     }
 
     private void validateDateRange(LocalDate startDate, LocalDate endDate) {

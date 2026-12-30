@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS bill_custom_categories (
+    id BIGSERIAL PRIMARY KEY,
+    name VARCHAR(120) NOT NULL UNIQUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

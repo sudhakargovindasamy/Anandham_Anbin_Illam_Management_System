@@ -59,6 +59,14 @@ public class BillRecord {
     private String receiptImage;
 
     @Enumerated(EnumType.STRING)
+    @Column(name = "payment_source", nullable = false, length = 30)
+    private ExpensePaymentSource paymentSource = ExpensePaymentSource.ALLOCATED;
+
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "expense_entry_id")
+    private ExpenseEntry expenseEntry;
+
+    @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     private BillStatus status = BillStatus.PENDING_REVIEW;
 
@@ -85,6 +93,9 @@ public class BillRecord {
         this.updatedAt = now;
         if (this.status == null) {
             this.status = BillStatus.PENDING_REVIEW;
+        }
+        if (this.paymentSource == null) {
+            this.paymentSource = ExpensePaymentSource.ALLOCATED;
         }
     }
 
@@ -175,6 +186,22 @@ public class BillRecord {
 
     public void setReceiptImage(String receiptImage) {
         this.receiptImage = receiptImage;
+    }
+
+    public ExpensePaymentSource getPaymentSource() {
+        return paymentSource;
+    }
+
+    public void setPaymentSource(ExpensePaymentSource paymentSource) {
+        this.paymentSource = paymentSource;
+    }
+
+    public ExpenseEntry getExpenseEntry() {
+        return expenseEntry;
+    }
+
+    public void setExpenseEntry(ExpenseEntry expenseEntry) {
+        this.expenseEntry = expenseEntry;
     }
 
     public BillStatus getStatus() {

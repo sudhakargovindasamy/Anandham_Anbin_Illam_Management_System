@@ -207,7 +207,7 @@ export function FoodPage() {
                     <span>Assigned cooks:</span>
                     {record.assignedCooks.map((c) => (
                       <span key={c.id || c.fullName} className="row-wrap" style={{ gap: '0.3rem' }}>
-                        <MemberAvatar name={c.fullName} tone="cooking" size={20} />
+                        <MemberAvatar name={c.fullName} src={c.profilePhoto} tone="cooking" size={20} />
                         <span style={{ color: 'var(--color-text)', fontWeight: 500 }}>{c.fullName}</span>
                       </span>
                     ))}

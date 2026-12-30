@@ -93,25 +93,35 @@ public class DashboardService {
         long dailyPending = showingTomorrow ? tomorrowPending : todayPending;
         long dailyCompleted = showingTomorrow ? tomorrowCompleted : todayCompleted;
 
-        CookingAssignmentDto todayCooking = todayCookEntity != null ? dtoMapper.toCookingDto(todayCookEntity) : null;
+        // Batch fetch all member profile photos once for the entire dashboard payload
+        List<Member> allMembers = memberRepository.findAllByOrderByStatusAscFullNameAsc();
+        long activeMembers = allMembers.stream().filter(m -> m.getStatus() == MemberStatus.ACTIVE).count();
+        Map<Long, String> profilePhotos = dtoMapper.loadProfilePhotos(
+                allMembers.stream().map(Member::getId).toList());
+
+        CookingAssignmentDto todayCooking = todayCookEntity != null
+                ? dtoMapper.toCookingDto(todayCookEntity, profilePhotos)
+                : null;
         CleaningAssignmentDto todayCleaning = cleaningDtoByDate.get(today);
 
         Map<LocalDate, FoodRecord> foodByDate = foodRecordRepository
                 .findByAssignmentDateBetweenOrderByAssignmentDateDesc(today, tomorrow)
                 .stream()
                 .collect(Collectors.toMap(FoodRecord::getAssignmentDate, Function.identity(), (a, b) -> a));
-        FoodRecordDto todayFood = foodService.buildRecordDtoForDate(today, foodByDate.get(today), todayCookEntity);
-        FoodRecordDto tomorrowFood = foodService.buildRecordDtoForDate(tomorrow, foodByDate.get(tomorrow), tomorrowCookEntity);
+        FoodRecordDto todayFood = foodService.buildRecordDtoForDate(
+                today, foodByDate.get(today), todayCookEntity, profilePhotos);
+        FoodRecordDto tomorrowFood = foodService.buildRecordDtoForDate(
+                tomorrow, foodByDate.get(tomorrow), tomorrowCookEntity, profilePhotos);
 
         CookingAssignmentDto activeCooking = showingTomorrow
-                ? (tomorrowCookEntity != null ? dtoMapper.toCookingDto(tomorrowCookEntity) : null)
+                ? (tomorrowCookEntity != null ? dtoMapper.toCookingDto(tomorrowCookEntity, profilePhotos) : null)
                 : todayCooking;
         CleaningAssignmentDto activeCleaning = showingTomorrow ? cleaningDtoByDate.get(tomorrow) : todayCleaning;
         FoodRecordDto activeFood = showingTomorrow ? tomorrowFood : todayFood;
 
         List<CookingAssignmentDto> upcomingCooking = windowCooking.stream()
                 .filter(ca -> ca.getAssignmentDate().isAfter(activeDutyDate))
-                .map(dtoMapper::toCookingDto)
+                .map(ca -> dtoMapper.toCookingDto(ca, profilePhotos))
                 .toList();
 
         List<CleaningAssignmentDto> upcomingCleaning = windowCleaningDtos.stream()
@@ -119,9 +129,6 @@ public class DashboardService {
                 .toList();
 
         // Batch workload aggregation in 2 GROUP BY queries instead of 4 queries per member
-        List<Member> allMembers = memberRepository.findAllByOrderByStatusAscFullNameAsc();
-        long activeMembers = allMembers.stream().filter(m -> m.getStatus() == MemberStatus.ACTIVE).count();
-
         Map<Long, CookingAssignmentMemberRepository.MemberWorkloadCounts> cookingStats = new HashMap<>();
         for (CookingAssignmentMemberRepository.MemberWorkloadCounts row : cookingMemberRepository.aggregateWorkloadCounts()) {
             cookingStats.put(row.getMemberId(), row);
@@ -134,6 +141,7 @@ public class DashboardService {
         List<DashboardSummaryDto.MemberWorkloadDto> workload = allMembers.stream()
                 .map(member -> buildMemberWorkload(
                         member,
+                        profilePhotos.get(member.getId()),
                         cookingStats.get(member.getId()),
                         cleaningStats.get(member.getId())))
                 .toList();
@@ -174,6 +182,7 @@ public class DashboardService {
 
     private DashboardSummaryDto.MemberWorkloadDto buildMemberWorkload(
             Member member,
+            String profilePhoto,
             CookingAssignmentMemberRepository.MemberWorkloadCounts cookingRow,
             CleaningAssignmentRepository.MemberCleaningWorkloadCounts cleaningRow) {
         long cookingTotal = cookingRow != null && cookingRow.getTotalCount() != null ? cookingRow.getTotalCount() : 0L;
@@ -190,6 +199,7 @@ public class DashboardService {
                 member.getMemberCode(),
                 member.getFullName(),
                 member.getStatus().name(),
+                profilePhoto,
                 cookingTotal,
                 cleaningTotal,
                 total,

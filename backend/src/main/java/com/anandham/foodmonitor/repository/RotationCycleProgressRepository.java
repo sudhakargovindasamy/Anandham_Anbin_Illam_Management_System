@@ -39,4 +39,10 @@ public interface RotationCycleProgressRepository extends JpaRepository<RotationC
     Optional<Long> findMaxCycleNumber(
             @Param("type") AssignmentType type,
             @Param("memberId") Long memberId);
+
+    @Query("""
+            SELECT MAX(r.cycleNumber) FROM RotationCycleProgress r
+            WHERE r.assignmentType = :type
+            """)
+    Optional<Long> findMaxCycleNumberByType(@Param("type") AssignmentType type);
 }

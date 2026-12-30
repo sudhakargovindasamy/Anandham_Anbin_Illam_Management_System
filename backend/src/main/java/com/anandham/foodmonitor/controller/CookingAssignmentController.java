@@ -4,6 +4,7 @@ import com.anandham.foodmonitor.dto.CookingAssignmentDto;
 import com.anandham.foodmonitor.dto.GenerateScheduleRequest;
 import com.anandham.foodmonitor.dto.ManualBulkCookingAssignmentRequest;
 import com.anandham.foodmonitor.dto.ManualCookingAssignmentRequest;
+import com.anandham.foodmonitor.dto.PostponeAssignmentRequest;
 import com.anandham.foodmonitor.dto.ReassignCookRequest;
 import com.anandham.foodmonitor.dto.ScheduleGenerationResponse;
 import com.anandham.foodmonitor.dto.UpdateAssignmentStatusRequest;
@@ -90,6 +91,15 @@ public class CookingAssignmentController {
             @PathVariable Long id,
             @Valid @RequestBody ReassignCookRequest request) {
         return ResponseEntity.ok(cookingRotationService.reassignCook(id, request));
+    }
+
+    @PostMapping("/{id}/postpone")
+    @PreAuthorize("@currentUserService.canManageFinance()")
+    @Operation(summary = "Postpone today's pending cooking duty to the next day and shift following pending duties forward by 1 day (Admin or Finance Manager)")
+    public ResponseEntity<List<CookingAssignmentDto>> postponeAssignment(
+            @PathVariable Long id,
+            @Valid @RequestBody(required = false) PostponeAssignmentRequest request) {
+        return ResponseEntity.ok(cookingRotationService.postponeAndShiftSchedule(id, request));
     }
 
     @PatchMapping("/{id}/status")

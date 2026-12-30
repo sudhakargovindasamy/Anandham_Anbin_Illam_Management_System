@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert } from '../components/Alert'
 import { AppQrModal } from '../components/AppQrModal'
 import { MemberAvatar } from '../components/Avatar'
@@ -7,6 +7,7 @@ import { Button } from '../components/Button'
 import { Card } from '../components/Card'
 import { EmptyState } from '../components/EmptyState'
 import { InputField, SelectField } from '../components/FormFields'
+import { Icon } from '../components/Icons'
 import { LoadingSpinner } from '../components/LoadingSpinner'
 import { Modal } from '../components/Modal'
 import { DataTable } from '../components/Table'
@@ -28,6 +29,8 @@ export function MembersPage() {
   const [createOpen, setCreateOpen] = useState(false)
   const [qrModalOpen, setQrModalOpen] = useState(false)
   const [photoPreview, setPhotoPreview] = useState(null)
+  const [openMenu, setOpenMenu] = useState(null)
+  const menuRef = useRef(null)
   const [editTarget, setEditTarget] = useState(null)
   const [credentialsTarget, setCredentialsTarget] = useState(null)
   const [credUsername, setCredUsername] = useState('')
@@ -230,13 +233,79 @@ export function MembersPage() {
     }
   }
 
+  const handleToggleFinanceManager = async (member) => {
+    setError('')
+    setFeedback('')
+    try {
+      const enabling = !member.financeManager
+      await membersApi.setFinanceManager(member.id, enabling)
+      setFeedback(
+        enabling
+          ? `${member.fullName} now has full Billing & Expense access (replacing any previous holder).`
+          : `Removed Billing & Expense access from ${member.fullName}.`
+      )
+      await loadMembers()
+    } catch (err) {
+      setError(formatApiError(err, 'Unable to update Billing & Expense role'))
+    }
+  }
+
+  useEffect(() => {
+    if (!openMenu) return undefined
+    const onPointerDown = (event) => {
+      if (menuRef.current && !menuRef.current.contains(event.target)) {
+        setOpenMenu(null)
+      }
+    }
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') setOpenMenu(null)
+    }
+    const onClose = () => setOpenMenu(null)
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    window.addEventListener('scroll', onClose, true)
+    window.addEventListener('resize', onClose)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('scroll', onClose, true)
+      window.removeEventListener('resize', onClose)
+    }
+  }, [openMenu])
+
+  const toggleMemberMenu = (event, member) => {
+    event.stopPropagation()
+    if (openMenu?.member?.id === member.id) {
+      setOpenMenu(null)
+      return
+    }
+    const rect = event.currentTarget.getBoundingClientRect()
+    const menuWidth = 210
+    const menuHeight = 160
+    const openUp = window.innerHeight - rect.bottom < menuHeight + 12
+    const left = Math.max(12, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 12))
+    setOpenMenu({
+      member,
+      style: {
+        position: 'fixed',
+        left,
+        width: menuWidth,
+        ...(openUp
+          ? { bottom: window.innerHeight - rect.top + 6 }
+          : { top: rect.bottom + 6 }),
+      },
+    })
+  }
+
+  const currentFinanceManager = (membersPage?.content || []).find((m) => m.financeManager)
+
   return (
     <div className="stack-lg">
       <div className="page-header">
         <div>
           <h1 className="page-title">Hostel Members</h1>
           <p className="page-subtitle">
-            Register students, manage login accounts, and toggle active rotation eligibility
+            Register students, manage login accounts, toggle rotation eligibility, and delegate Billing &amp; Expense access
           </p>
         </div>
         <div className="row-wrap">
@@ -246,6 +315,13 @@ export function MembersPage() {
           <Button onClick={openCreateModal}>+ Register Member</Button>
         </div>
       </div>
+
+      {currentFinanceManager && (
+        <Alert tone="info">
+          Billing &amp; Expense Manager: <strong>{currentFinanceManager.fullName}</strong> (
+          {currentFinanceManager.memberCode}) has admin-level access to Billing and Expense only.
+        </Alert>
+      )}
 
       <Alert tone="error" onDismiss={() => setError('')}>
         {error}
@@ -356,8 +432,11 @@ export function MembersPage() {
                       />
                     )}
                     <div>
-                      <div style={{ fontWeight: 700, fontSize: 'var(--text-base)' }}>
-                        {r.fullName}
+                      <div className="row-wrap" style={{ gap: '0.35rem', alignItems: 'center' }}>
+                        <span style={{ fontWeight: 700, fontSize: 'var(--text-base)' }}>
+                          {r.fullName}
+                        </span>
+                        {r.financeManager && <Badge tone="info">Finance Manager</Badge>}
                       </div>
                       <div className="mono mobile-feed-meta">
                         {r.memberCode} · {r.phoneNumber}
@@ -380,6 +459,15 @@ export function MembersPage() {
                   <Button variant="ghost" size="sm" onClick={() => openCredentialsModal(r)}>
                     {r.hasLoginAccount ? 'Reset Login' : 'Set Login'}
                   </Button>
+                  {r.status === 'ACTIVE' && r.hasLoginAccount && (
+                    <Button
+                      variant={r.financeManager ? 'secondary' : 'ghost'}
+                      size="sm"
+                      onClick={() => handleToggleFinanceManager(r)}
+                    >
+                      {r.financeManager ? 'Remove Finance Role' : 'Assign Finance Role'}
+                    </Button>
+                  )}
                   <Button
                     variant={r.status === 'ACTIVE' ? 'danger' : 'ghost'}
                     size="sm"
@@ -467,7 +555,10 @@ export function MembersPage() {
                           size={28}
                         />
                       )}
-                      <span style={{ fontWeight: 500 }}>{r.fullName}</span>
+                      <div className="row-wrap" style={{ gap: '0.35rem', alignItems: 'center' }}>
+                        <span style={{ fontWeight: 500 }}>{r.fullName}</span>
+                        {r.financeManager && <Badge tone="info">Finance</Badge>}
+                      </div>
                     </div>
                   ),
                 },
@@ -501,21 +592,21 @@ export function MembersPage() {
                 {
                   key: 'actions',
                   header: 'Actions',
+                  align: 'right',
                   render: (r) => (
-                    <div className="row-wrap">
+                    <div className="member-actions-cell">
                       <Button variant="secondary" size="sm" onClick={() => openEditModal(r)}>
                         Edit
                       </Button>
-                      <Button variant="ghost" size="sm" onClick={() => openCredentialsModal(r)}>
-                        {r.hasLoginAccount ? 'Reset Login' : 'Set Login'}
-                      </Button>
-                      <Button
-                        variant={r.status === 'ACTIVE' ? 'danger' : 'ghost'}
-                        size="sm"
-                        onClick={() => handleToggleStatus(r)}
+                      <button
+                        type="button"
+                        className={`member-menu-trigger ${openMenu?.member?.id === r.id ? 'active' : ''}`}
+                        aria-label={`More actions for ${r.fullName}`}
+                        aria-expanded={openMenu?.member?.id === r.id}
+                        onClick={(e) => toggleMemberMenu(e, r)}
                       >
-                        {r.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
-                      </Button>
+                        <Icon name="more" size={16} />
+                      </button>
                     </div>
                   ),
                 },
@@ -557,6 +648,57 @@ export function MembersPage() {
         )}
       </Card>
       </div>
+
+      {openMenu && (
+        <div
+          ref={menuRef}
+          className="phone-more-menu member-row-menu"
+          style={openMenu.style}
+          role="menu"
+        >
+          <button
+            type="button"
+            className="phone-more-item member-menu-item"
+            role="menuitem"
+            onClick={() => {
+              const target = openMenu.member
+              setOpenMenu(null)
+              openCredentialsModal(target)
+            }}
+          >
+            {openMenu.member.hasLoginAccount ? 'Reset Login' : 'Set Login'}
+          </button>
+          {openMenu.member.status === 'ACTIVE' && openMenu.member.hasLoginAccount && (
+            <button
+              type="button"
+              className="phone-more-item member-menu-item"
+              role="menuitem"
+              onClick={() => {
+                const target = openMenu.member
+                setOpenMenu(null)
+                handleToggleFinanceManager(target)
+              }}
+            >
+              {openMenu.member.financeManager ? 'Remove Finance Role' : 'Assign Finance Role'}
+            </button>
+          )}
+          <div className="phone-more-divider" />
+          <button
+            type="button"
+            className={`phone-more-item member-menu-item ${
+              openMenu.member.status === 'ACTIVE' ? 'danger' : 'success'
+            }`}
+            role="menuitem"
+            onClick={() => {
+              const target = openMenu.member
+              setOpenMenu(null)
+              handleToggleStatus(target)
+            }}
+          >
+            {openMenu.member.status === 'ACTIVE' ? 'Deactivate Member' : 'Activate Member'}
+          </button>
+        </div>
+      )}
 
       <AppQrModal open={qrModalOpen} onClose={() => setQrModalOpen(false)} />
 

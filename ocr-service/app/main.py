@@ -1,0 +1,134 @@
+from __future__ import annotations
+
+import logging
+import os
+import time
+from typing import Literal
+
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.engines import OcrOrchestrator
+from app.parser import parse_receipt
+from app.preprocessing import load_image_from_bytes
+from app.schemas import OcrHealthResponse, OcrScanResponse
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger("anbin-illam-ocr")
+
+MAX_UPLOAD_BYTES = int(os.getenv("OCR_MAX_UPLOAD_BYTES", str(15 * 1024 * 1024)))
+ALLOWED_CONTENT_TYPES = {"image/jpeg", "image/jpg", "image/png", "image/webp"}
+
+app = FastAPI(
+    title="Anbin Illam Local OCR Service",
+    version="1.0.0",
+    description="Local open-source receipt OCR microservice (OpenCV + PaddleOCR PP-OCRv4 via ONNX Runtime).",
+)
+
+allowed_origins = [
+    origin.strip()
+    for origin in os.getenv("OCR_CORS_ORIGINS", "http://localhost:8085,http://localhost:8080").split(",")
+    if origin.strip()
+]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=allowed_origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST"],
+    allow_headers=["*"],
+)
+
+orchestrator = OcrOrchestrator()
+
+
+@app.get("/health", response_model=OcrHealthResponse)
+def health() -> OcrHealthResponse:
+    engines = orchestrator.health()
+    return OcrHealthResponse(
+        status="UP" if orchestrator.rapid.available else "DEGRADED",
+        service="anbin-illam-ocr",
+        primaryEngine=orchestrator.rapid.name,
+        handwritingSupported=orchestrator.trocr.available,
+        engines=engines,
+    )
+
+
+@app.post("/ocr/scan", response_model=OcrScanResponse)
+async def scan_receipt(
+    file: UploadFile = File(...),
+    mode: Literal["auto", "printed", "handwriting"] = Form("auto"),
+) -> OcrScanResponse:
+    started = time.perf_counter()
+
+    content_type = (file.content_type or "").lower()
+    if content_type and content_type not in ALLOWED_CONTENT_TYPES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported image type '{content_type}'. Use JPEG, PNG, or WebP.",
+        )
+
+    payload = await file.read()
+    if not payload:
+        raise HTTPException(status_code=400, detail="Uploaded receipt file is empty.")
+    if len(payload) > MAX_UPLOAD_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Image exceeds max allowed size ({MAX_UPLOAD_BYTES // (1024 * 1024)} MB).",
+        )
+
+    try:
+        image_bgr = load_image_from_bytes(payload)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Unable to decode image: {exc}") from exc
+
+    try:
+        tokens, rotation_deg, engine_used, receipt_type, handwriting_detected, width, height, engine_warnings = (
+            orchestrator.scan(image_bgr, mode=mode)
+        )
+    except Exception as exc:
+        log.exception("OCR inference failed")
+        raise HTTPException(status_code=500, detail=f"OCR processing failed: {exc}") from exc
+
+    parsed = parse_receipt(tokens, receipt_type)
+    warnings = list(engine_warnings) + list(parsed["warnings"])
+    elapsed_ms = int((time.perf_counter() - started) * 1000)
+
+    log.info(
+        "Scanned %s (%dx%d, rot=%d, type=%s, conf=%.2f, items=%d, %dms)",
+        file.filename or "upload",
+        width,
+        height,
+        rotation_deg,
+        receipt_type,
+        parsed["overallConfidence"],
+        len(parsed["items"]),
+        elapsed_ms,
+    )
+
+    return OcrScanResponse(
+        success=True,
+        isBill=parsed["isBill"],
+        notBillReason=parsed["notBillReason"],
+        engineUsed=engine_used,
+        modeRequested=mode,
+        receiptType=receipt_type,
+        processingMs=elapsed_ms,
+        rotationAppliedDeg=rotation_deg,
+        imageWidth=width,
+        imageHeight=height,
+        overallConfidence=parsed["overallConfidence"],
+        vendorName=parsed["vendorName"],
+        billDate=parsed["billDate"],
+        totalAmount=parsed["totalAmount"],
+        category=parsed["category"],
+        billNo=parsed["billNo"],
+        billTime=parsed["billTime"],
+        grossAmount=parsed["grossAmount"],
+        coinage=parsed["coinage"],
+        items=parsed["items"],
+        itemsSummary=parsed["itemsSummary"],
+        rawText=parsed["rawText"],
+        uncertainFields=parsed["uncertainFields"],
+        warnings=warnings,
+        handwritingDetected=handwriting_detected,
+    )

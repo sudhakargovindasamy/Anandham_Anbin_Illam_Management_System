@@ -61,9 +61,7 @@ public class HistoryService {
             effectiveMemberId = current.getMember().getId();
         }
 
-        return assignmentHistoryRepository.search(fromDate, toDate, effectiveMemberId, type)
-                .stream()
-                .map(dtoMapper::toHistoryDto)
-                .toList();
+        return dtoMapper.toHistoryDtos(
+                assignmentHistoryRepository.search(fromDate, toDate, effectiveMemberId, type));
     }
 }

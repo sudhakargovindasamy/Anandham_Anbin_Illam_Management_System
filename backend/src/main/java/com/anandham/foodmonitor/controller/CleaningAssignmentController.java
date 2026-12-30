@@ -4,6 +4,7 @@ import com.anandham.foodmonitor.dto.AutoGenerateCleaningRequest;
 import com.anandham.foodmonitor.dto.CleaningAssignmentDto;
 import com.anandham.foodmonitor.dto.CleaningSchedulePreviewDto;
 import com.anandham.foodmonitor.dto.GenerateScheduleRequest;
+import com.anandham.foodmonitor.dto.PostponeAssignmentRequest;
 import com.anandham.foodmonitor.dto.ReassignCleanerRequest;
 import com.anandham.foodmonitor.dto.RemoveCleaningAssignmentRequest;
 import com.anandham.foodmonitor.dto.ScheduleGenerationResponse;
@@ -99,6 +100,15 @@ public class CleaningAssignmentController {
             @PathVariable Long id,
             @Valid @RequestBody ReassignCleanerRequest request) {
         return ResponseEntity.ok(cleaningRotationService.reassignCleaner(id, request));
+    }
+
+    @PostMapping("/{id}/postpone")
+    @PreAuthorize("@currentUserService.canManageFinance()")
+    @Operation(summary = "Postpone today's pending cleaning duty to the next day and shift following pending duties forward by 1 day (Admin or Finance Manager)")
+    public ResponseEntity<List<CleaningAssignmentDto>> postponeAssignment(
+            @PathVariable Long id,
+            @Valid @RequestBody(required = false) PostponeAssignmentRequest request) {
+        return ResponseEntity.ok(cleaningRotationService.postponeAndShiftSchedule(id, request));
     }
 
     @PatchMapping("/{id}/status")

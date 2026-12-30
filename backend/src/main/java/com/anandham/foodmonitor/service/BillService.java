@@ -9,11 +9,15 @@ import com.anandham.foodmonitor.entity.BillCategory;
 import com.anandham.foodmonitor.entity.BillReceiptImage;
 import com.anandham.foodmonitor.entity.BillRecord;
 import com.anandham.foodmonitor.entity.BillStatus;
+import com.anandham.foodmonitor.entity.ExpenseEntry;
+import com.anandham.foodmonitor.entity.ExpensePaymentSource;
 import com.anandham.foodmonitor.entity.User;
 import com.anandham.foodmonitor.exception.BadRequestException;
+import com.anandham.foodmonitor.exception.BusinessConflictException;
 import com.anandham.foodmonitor.exception.ResourceNotFoundException;
 import com.anandham.foodmonitor.repository.BillReceiptImageRepository;
 import com.anandham.foodmonitor.repository.BillRecordRepository;
+import com.anandham.foodmonitor.repository.ExpenseEntryRepository;
 import com.anandham.foodmonitor.security.CurrentUserService;
 import jakarta.persistence.criteria.Predicate;
 import java.math.BigDecimal;
@@ -50,6 +54,7 @@ public class BillService {
 
     private final BillRecordRepository billRecordRepository;
     private final BillReceiptImageRepository billReceiptImageRepository;
+    private final ExpenseEntryRepository expenseEntryRepository;
     private final CurrentUserService currentUserService;
     private final DtoMapper dtoMapper;
     private final JdbcTemplate jdbcTemplate;
@@ -57,11 +62,13 @@ public class BillService {
     public BillService(
             BillRecordRepository billRecordRepository,
             BillReceiptImageRepository billReceiptImageRepository,
+            ExpenseEntryRepository expenseEntryRepository,
             CurrentUserService currentUserService,
             DtoMapper dtoMapper,
             JdbcTemplate jdbcTemplate) {
         this.billRecordRepository = billRecordRepository;
         this.billReceiptImageRepository = billReceiptImageRepository;
+        this.expenseEntryRepository = expenseEntryRepository;
         this.currentUserService = currentUserService;
         this.dtoMapper = dtoMapper;
         this.jdbcTemplate = jdbcTemplate;
@@ -93,6 +100,9 @@ public class BillService {
         bill.setOcrRawText(trimToNull(request.ocrRawText()));
         bill.setReceiptImage(null);
         bill.setStatus(BillStatus.PENDING_REVIEW);
+        bill.setPaymentSource(request.paymentSource() != null
+                ? request.paymentSource()
+                : ExpensePaymentSource.ALLOCATED);
 
         BillRecord saved = billRecordRepository.saveAndFlush(bill);
         BillReceiptImage storedImage = new BillReceiptImage();
@@ -167,7 +177,61 @@ public class BillService {
         bill.setReviewedByUser(admin);
         bill.setReviewedAt(Instant.now());
 
+        syncBillExpenseEntry(bill, admin);
+
         return dtoMapper.toBillRecordDto(billRecordRepository.saveAndFlush(bill));
+    }
+
+    private void syncBillExpenseEntry(BillRecord bill, User admin) {
+        if (bill.getStatus() == BillStatus.VERIFIED) {
+            ExpenseEntry entry = bill.getExpenseEntry();
+            if (entry == null) {
+                entry = new ExpenseEntry();
+                entry.setCreatedByUser(admin);
+            }
+            String categoryLabel = bill.getCategory() == BillCategory.OTHER
+                    && bill.getCustomCategory() != null
+                    && !bill.getCustomCategory().isBlank()
+                    ? bill.getCustomCategory()
+                    : bill.getCategory().getLabel();
+            String title = bill.getVendorName() + " (" + categoryLabel + ")";
+            if (title.length() > 180) {
+                title = title.substring(0, 180);
+            }
+
+            entry.setExpenseDate(bill.getBillDate());
+            entry.setExpenseMonth(YearMonth.from(bill.getBillDate()).toString());
+            entry.setTitle(title);
+            entry.setAmount(bill.getTotalAmount().setScale(2, RoundingMode.HALF_UP));
+            entry.setNotes(trimToNull(bill.getItemsSummary() != null ? bill.getItemsSummary() : bill.getAdminNotes()));
+            entry.setUpdatedByUser(admin);
+
+            boolean isMemberOwn = bill.getPaymentSource() == ExpensePaymentSource.MEMBER_OWN
+                    && bill.getUploadedByMember() != null;
+            if (isMemberOwn) {
+                entry.setPaymentSource(ExpensePaymentSource.MEMBER_OWN);
+                entry.setPaidByMember(bill.getUploadedByMember());
+            } else {
+                if (entry.getId() != null && entry.isReimbursed()) {
+                    throw new BusinessConflictException(
+                            "Cannot change this bill from Own Money because the member has already been marked as Paid.");
+                }
+                entry.setPaymentSource(ExpensePaymentSource.ALLOCATED);
+                entry.setPaidByMember(null);
+                entry.setReimbursed(false);
+                entry.setReimbursedAt(null);
+            }
+            bill.setExpenseEntry(expenseEntryRepository.saveAndFlush(entry));
+        } else if (bill.getStatus() == BillStatus.REJECTED && bill.getExpenseEntry() != null) {
+            if (bill.getExpenseEntry().isReimbursed()) {
+                throw new BusinessConflictException(
+                        "Cannot reject this bill because the member has already been marked as Paid.");
+            }
+            ExpenseEntry linked = bill.getExpenseEntry();
+            bill.setExpenseEntry(null);
+            billRecordRepository.saveAndFlush(bill);
+            expenseEntryRepository.delete(linked);
+        }
     }
 
     @Transactional(readOnly = true)

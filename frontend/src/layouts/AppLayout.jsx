@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import { MemberAvatar } from '../components/Avatar'
@@ -12,9 +12,34 @@ export function AppLayout() {
   const { user, isAdmin, unreadCount, logout } = useAuth()
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [notifDrawerOpen, setNotifDrawerOpen] = useState(false)
+  const [phoneMenuOpen, setPhoneMenuOpen] = useState(false)
+  const phoneMoreRef = useRef(null)
   const navigate = useNavigate()
 
   const closeSidebar = () => setSidebarOpen(false)
+  const closePhoneMenu = () => setPhoneMenuOpen(false)
+
+  useEffect(() => {
+    if (!phoneMenuOpen) return undefined
+    const handlePointerDown = (event) => {
+      if (phoneMoreRef.current && !phoneMoreRef.current.contains(event.target)) {
+        setPhoneMenuOpen(false)
+      }
+    }
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setPhoneMenuOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handlePointerDown)
+    document.addEventListener('touchstart', handlePointerDown)
+    window.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown)
+      document.removeEventListener('touchstart', handlePointerDown)
+      window.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [phoneMenuOpen])
 
   const handleLogout = () => {
     logout()
@@ -30,13 +55,17 @@ export function AppLayout() {
         { to: '/cleaning', label: 'Cleaning Schedule', icon: 'cleaning' },
         { to: '/food', label: 'Daily Food', icon: 'food' },
         { to: '/billing', label: 'Billing', icon: 'receipt' },
+        { to: '/expense', label: 'Expense', icon: 'wallet' },
       ],
     },
     ...(isAdmin
       ? [
           {
             label: 'Administration',
-            items: [{ to: '/members', label: 'Members', icon: 'members' }],
+            items: [
+              { to: '/members', label: 'Members', icon: 'members' },
+              { to: '/database', label: 'Database', icon: 'database' },
+            ],
           },
         ]
       : []),
@@ -128,7 +157,11 @@ export function AppLayout() {
             <div style={{ minWidth: 0 }}>
               <div className="user-summary-name">{user?.fullName || user?.username}</div>
               <div className="user-summary-role">
-                {user?.role === 'ADMIN' ? 'Hostel Admin' : `Member · ${user?.memberCode || user?.username}`}
+                {user?.role === 'ADMIN'
+                  ? 'Hostel Admin'
+                  : user?.financeManager
+                    ? `Finance Manager · ${user?.memberCode || user?.username}`
+                    : `Member · ${user?.memberCode || user?.username}`}
               </div>
             </div>
           </NavLink>
@@ -219,36 +252,13 @@ export function AppLayout() {
           </NavLink>
           <div className="phone-topbar-actions">
             <ThemeToggle compact className="phone-icon-btn" />
-            <NavLink
-              to="/billing"
-              className={({ isActive }) => `phone-icon-btn ${isActive ? 'active' : ''}`}
-              aria-label="Billing & Receipts"
-              title="Billing & Receipts"
-            >
-              <Icon name="receipt" size={20} />
-            </NavLink>
-            <NavLink
-              to="/history"
-              className={({ isActive }) => `phone-icon-btn ${isActive ? 'active' : ''}`}
-              aria-label="Assignment History"
-              title="Assignment History"
-            >
-              <Icon name="history" size={20} />
-            </NavLink>
-            {isAdmin && (
-              <NavLink
-                to="/members"
-                className={({ isActive }) => `phone-icon-btn ${isActive ? 'active' : ''}`}
-                aria-label="Members Directory"
-                title="Members Directory"
-              >
-                <Icon name="members" size={20} />
-              </NavLink>
-            )}
             <button
               type="button"
               className={`phone-icon-btn ${notifDrawerOpen ? 'active' : ''}`}
-              onClick={() => setNotifDrawerOpen(true)}
+              onClick={() => {
+                closePhoneMenu()
+                setNotifDrawerOpen(true)
+              }}
               aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : 'Notifications'}
               aria-expanded={notifDrawerOpen}
               title="Notifications"
@@ -258,6 +268,74 @@ export function AppLayout() {
                 <span className="phone-bell-count">{unreadCount > 9 ? '9+' : unreadCount}</span>
               )}
             </button>
+            <div className="phone-more-wrap" ref={phoneMoreRef}>
+              <button
+                type="button"
+                className={`phone-icon-btn ${phoneMenuOpen ? 'active' : ''}`}
+                onClick={() => setPhoneMenuOpen((prev) => !prev)}
+                aria-label="More options"
+                aria-expanded={phoneMenuOpen}
+                aria-haspopup="menu"
+                title="More"
+              >
+                <Icon name={phoneMenuOpen ? 'close' : 'more'} size={20} />
+              </button>
+
+              {phoneMenuOpen && (
+                <div className="phone-more-menu" role="menu" aria-label="More sections">
+                  <NavLink
+                    to="/billing"
+                    role="menuitem"
+                    onClick={closePhoneMenu}
+                    className={({ isActive }) => `phone-more-item ${isActive ? 'active' : ''}`}
+                  >
+                    <Icon name="receipt" size={18} />
+                    <span>Billing</span>
+                  </NavLink>
+                  <NavLink
+                    to="/expense"
+                    role="menuitem"
+                    onClick={closePhoneMenu}
+                    className={({ isActive }) => `phone-more-item ${isActive ? 'active' : ''}`}
+                  >
+                    <Icon name="wallet" size={18} />
+                    <span>Expense</span>
+                  </NavLink>
+                  <NavLink
+                    to="/history"
+                    role="menuitem"
+                    onClick={closePhoneMenu}
+                    className={({ isActive }) => `phone-more-item ${isActive ? 'active' : ''}`}
+                  >
+                    <Icon name="history" size={18} />
+                    <span>History</span>
+                  </NavLink>
+                  {isAdmin && (
+                    <>
+                      <div className="phone-more-divider" role="separator" />
+                      <NavLink
+                        to="/members"
+                        role="menuitem"
+                        onClick={closePhoneMenu}
+                        className={({ isActive }) => `phone-more-item ${isActive ? 'active' : ''}`}
+                      >
+                        <Icon name="members" size={18} />
+                        <span>Members</span>
+                      </NavLink>
+                      <NavLink
+                        to="/database"
+                        role="menuitem"
+                        onClick={closePhoneMenu}
+                        className={({ isActive }) => `phone-more-item ${isActive ? 'active' : ''}`}
+                      >
+                        <Icon name="database" size={18} />
+                        <span>Database</span>
+                      </NavLink>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </header>
 

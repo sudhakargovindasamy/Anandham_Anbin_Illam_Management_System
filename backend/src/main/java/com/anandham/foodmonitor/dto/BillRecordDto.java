@@ -2,6 +2,7 @@ package com.anandham.foodmonitor.dto;
 
 import com.anandham.foodmonitor.entity.BillCategory;
 import com.anandham.foodmonitor.entity.BillStatus;
+import com.anandham.foodmonitor.entity.ExpensePaymentSource;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -18,6 +19,10 @@ public record BillRecordDto(
         String ocrRawText,
         String receiptImage,
         BillStatus status,
+        ExpensePaymentSource paymentSource,
+        boolean reimbursed,
+        Instant reimbursedAt,
+        Long expenseEntryId,
         String adminNotes,
         String uploadedByUsername,
         String uploadedByName,

@@ -37,3 +37,11 @@ export function formatTimestamp(isoTimestamp) {
     minute: '2-digit',
   })
 }
+
+export function memberDateLockReason(assignmentDate) {
+  const today = todayIsoDate()
+  if (!assignmentDate || assignmentDate === today) return ''
+  return assignmentDate > today
+    ? `Available on ${formatDisplayDate(assignmentDate)}`
+    : 'Past due · Admin only'
+}

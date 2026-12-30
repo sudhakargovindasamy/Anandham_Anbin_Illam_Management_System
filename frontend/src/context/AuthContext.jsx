@@ -125,6 +125,8 @@ export function AuthProvider({ children }) {
       isAuthenticated: Boolean(user),
       isAdmin: user?.role === 'ADMIN',
       isMember: user?.role === 'MEMBER',
+      isFinanceManager: Boolean(user?.financeManager),
+      canManageFinance: user?.role === 'ADMIN' || Boolean(user?.financeManager),
       login,
       logout,
     }),

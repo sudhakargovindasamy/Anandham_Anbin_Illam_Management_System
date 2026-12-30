@@ -14,5 +14,6 @@ public record MemberDto(
         Instant deactivatedAt,
         String username,
         boolean hasLoginAccount,
-        String profilePhoto) {
+        String profilePhoto,
+        boolean financeManager) {
 }

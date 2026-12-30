@@ -13,6 +13,7 @@ import com.anandham.foodmonitor.entity.RoleName;
 import com.anandham.foodmonitor.entity.User;
 import com.anandham.foodmonitor.repository.BillReceiptImageRepository;
 import com.anandham.foodmonitor.repository.BillRecordRepository;
+import com.anandham.foodmonitor.repository.ExpenseEntryRepository;
 import com.anandham.foodmonitor.repository.MemberRepository;
 import com.anandham.foodmonitor.repository.RoleRepository;
 import com.anandham.foodmonitor.repository.UserRepository;
@@ -63,6 +64,9 @@ class BillControllerIntegrationTest {
     private BillRecordRepository billRecordRepository;
 
     @Autowired
+    private ExpenseEntryRepository expenseEntryRepository;
+
+    @Autowired
     private PasswordEncoder passwordEncoder;
 
     private Role memberRole;
@@ -91,7 +95,7 @@ class BillControllerIntegrationTest {
         LocalDate today = LocalDate.now();
         String currentMonth = YearMonth.from(today).toString();
 
-        // 1. Member 1 uploads a Vegetables bill for today
+        // 1. Member 1 uploads a Vegetables bill for today using own money
         MvcResult bill1Res = mockMvc.perform(post("/api/bills")
                         .header("Authorization", "Bearer " + member1Token)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -100,11 +104,13 @@ class BillControllerIntegrationTest {
                                 "vendorName", "Koyambedu Fresh Mart",
                                 "category", "VEGETABLES",
                                 "totalAmount", 450.50,
+                                "paymentSource", "MEMBER_OWN",
                                 "itemsSummary", "Tomatoes 3kg, Onions 5kg",
                                 "ocrRawText", "Koyambedu Fresh Mart\nTotal Rs. 450.50",
                                 "receiptImage", SAMPLE_PNG_DATA_URI))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("PENDING_REVIEW"))
+                .andExpect(jsonPath("$.paymentSource").value("MEMBER_OWN"))
                 .andExpect(jsonPath("$.category").value("VEGETABLES"))
                 .andExpect(jsonPath("$.categoryLabel").value("Vegetables"))
                 .andExpect(jsonPath("$.uploadedByUsername").value("suresh_b"))
@@ -228,6 +234,19 @@ class BillControllerIntegrationTest {
                 .andExpect(jsonPath("$.dailyTotals.length()").value(1))
                 .andExpect(jsonPath("$.dailyTotals[0].date").value(today.toString()))
                 .andExpect(jsonPath("$.dailyTotals[0].totalAmount").value(750.50));
+
+        // 8. Verified MEMBER_OWN bill automatically appears in Expense summary under Suresh Kumar
+        mockMvc.perform(get("/api/expenses/summary")
+                        .header("Authorization", "Bearer " + member1Token)
+                        .param("month", currentMonth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalSpent").value(750.50))
+                .andExpect(jsonPath("$.allocatedSpent").value(300.00))
+                .andExpect(jsonPath("$.memberOwnSpent").value(450.50))
+                .andExpect(jsonPath("$.memberOwnPending").value(450.50))
+                .andExpect(jsonPath("$.memberContributions.length()").value(1))
+                .andExpect(jsonPath("$.memberContributions[0].memberName").value("Suresh Kumar"))
+                .andExpect(jsonPath("$.memberContributions[0].pendingAmount").value(450.50));
     }
 
     private void createMemberUser(String code, String name, String phone, String username) {
@@ -251,6 +270,7 @@ class BillControllerIntegrationTest {
     private void cleanData() {
         billReceiptImageRepository.deleteAll();
         billRecordRepository.deleteAll();
+        expenseEntryRepository.deleteAll();
         userRepository.findAll().stream()
                 .filter(u -> !"testadmin".equalsIgnoreCase(u.getUsername()))
                 .forEach(userRepository::delete);

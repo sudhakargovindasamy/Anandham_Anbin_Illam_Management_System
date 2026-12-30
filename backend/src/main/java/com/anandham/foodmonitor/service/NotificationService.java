@@ -37,6 +37,7 @@ public class NotificationService {
     private final CookingAssignmentRepository cookingAssignmentRepository;
     private final CleaningAssignmentRepository cleaningAssignmentRepository;
     private final SmsGateway smsGateway;
+    private final WebPushService webPushService;
     private final CurrentUserService currentUserService;
     private final DtoMapper dtoMapper;
 
@@ -45,12 +46,14 @@ public class NotificationService {
             CookingAssignmentRepository cookingAssignmentRepository,
             CleaningAssignmentRepository cleaningAssignmentRepository,
             SmsGateway smsGateway,
+            WebPushService webPushService,
             CurrentUserService currentUserService,
             DtoMapper dtoMapper) {
         this.notificationRepository = notificationRepository;
         this.cookingAssignmentRepository = cookingAssignmentRepository;
         this.cleaningAssignmentRepository = cleaningAssignmentRepository;
         this.smsGateway = smsGateway;
+        this.webPushService = webPushService;
         this.currentUserService = currentUserService;
         this.dtoMapper = dtoMapper;
     }
@@ -285,5 +288,13 @@ public class NotificationService {
             sms.setSentAt(Instant.now());
         }
         notificationRepository.save(sms);
+
+        String targetUrl = switch (type) {
+            case COOKING_ASSIGNED -> "/cooking";
+            case CLEANING_ASSIGNED -> "/cleaning";
+            default -> "/notifications";
+        };
+        String tag = "anbin-" + type.name().toLowerCase() + "-" + referenceDate;
+        webPushService.sendToMember(member.getId(), title, message, targetUrl, tag);
     }
 }

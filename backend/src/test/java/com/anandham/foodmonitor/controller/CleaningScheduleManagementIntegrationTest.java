@@ -536,17 +536,21 @@ class CleaningScheduleManagementIntegrationTest {
                 .get("createdAssignments");
 
         // Completing the first 3 tasks does NOT prematurely trigger next cycle while 1 pending remains
+        // Day 0 is completed by the assigned cleaner; future days are closed by admin (members can only complete on their scheduled date)
         for (int i = 0; i < 3; i++) {
             long assignmentId = cycle1Rows.get(i).get("id").asLong();
             long assignedMemberId = cycle1Rows.get(i).get("member").get("id").asLong();
-            String cleanerUsername = members.stream()
-                    .filter(m -> m.getId().equals(assignedMemberId))
-                    .findFirst().orElseThrow()
-                    .getMemberCode();
-            String cleanerToken = loginAndExtractToken(cleanerUsername, "Pass12345!");
+            String token = adminToken;
+            if (i == 0) {
+                String cleanerUsername = members.stream()
+                        .filter(m -> m.getId().equals(assignedMemberId))
+                        .findFirst().orElseThrow()
+                        .getMemberCode();
+                token = loginAndExtractToken(cleanerUsername, "Pass12345!");
+            }
 
             mockMvc.perform(patch("/api/cleaning-assignments/{id}/status", assignmentId)
-                            .header("Authorization", "Bearer " + cleanerToken)
+                            .header("Authorization", "Bearer " + token)
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(Map.of("status", "COMPLETED"))))
                     .andExpect(status().isOk());
@@ -554,17 +558,11 @@ class CleaningScheduleManagementIntegrationTest {
             assertThat(cleaningAssignmentRepository.countByStatus(AssignmentStatus.PENDING)).isEqualTo(3 - i);
         }
 
-        // Completing the 4th and final task triggers automatic generation of the next 4-day cycle
+        // Completing the 4th and final future task by admin triggers automatic generation of the next 4-day cycle
         long lastAssignmentId = cycle1Rows.get(3).get("id").asLong();
-        long lastMemberId = cycle1Rows.get(3).get("member").get("id").asLong();
-        String lastUsername = members.stream()
-                .filter(m -> m.getId().equals(lastMemberId))
-                .findFirst().orElseThrow()
-                .getMemberCode();
-        String lastToken = loginAndExtractToken(lastUsername, "Pass12345!");
 
         mockMvc.perform(patch("/api/cleaning-assignments/{id}/status", lastAssignmentId)
-                        .header("Authorization", "Bearer " + lastToken)
+                        .header("Authorization", "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("status", "COMPLETED"))))
                 .andExpect(status().isOk())
@@ -823,7 +821,7 @@ class CleaningScheduleManagementIntegrationTest {
         Member veera = createMember("CLN-EX03", "Veera", "9899000103", LocalDate.now().minusDays(8), MemberStatus.ACTIVE, "ex_veera");
         Member ajay = createMember("CLN-EX04", "Ajay", "9899000104", LocalDate.now().minusDays(7), MemberStatus.ACTIVE, "ex_ajay");
 
-        // Admin generates 4-day cleaning schedule: Day 0=Sudhakar, Day 1=Thanis, Day 2=Veera, Day 3=Ajay
+        // Admin generates 4-day cleaning schedule in alphabetical order: Day 0=Ajay, Day 1=Sudhakar, Day 2=Thanis, Day 3=Veera
         MvcResult genRes = mockMvc.perform(post("/api/cleaning-assignments/auto-generate")
                         .header("Authorization", "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -834,40 +832,42 @@ class CleaningScheduleManagementIntegrationTest {
                 .andReturn();
 
         JsonNode created = objectMapper.readTree(genRes.getResponse().getContentAsString()).get("createdAssignments");
-        long day0Id = created.get(0).get("id").asLong();
-        String day0Date = created.get(0).get("assignmentDate").asString();
-        String day2Date = created.get(2).get("assignmentDate").asString();
-        assertThat(created.get(0).get("member").get("id").asLong()).isEqualTo(sudhakar.getId());
-        assertThat(created.get(2).get("member").get("id").asLong()).isEqualTo(veera.getId());
+        long day1Id = created.get(1).get("id").asLong();
+        String day1Date = created.get(1).get("assignmentDate").asString();
+        String day3Date = created.get(3).get("assignmentDate").asString();
+        assertThat(created.get(0).get("member").get("id").asLong()).isEqualTo(ajay.getId());
+        assertThat(created.get(1).get("member").get("id").asLong()).isEqualTo(sudhakar.getId());
+        assertThat(created.get(2).get("member").get("id").asLong()).isEqualTo(thanis.getId());
+        assertThat(created.get(3).get("member").get("id").asLong()).isEqualTo(veera.getId());
 
-        // Sudhakar is sick on Day 0 -> Admin reassigns Day 0 with Veera -> Veera takes Day 0 AND Sudhakar moves to Day 2
+        // Sudhakar is sick on Day 1 -> Admin reassigns Day 1 with Veera -> Veera takes Day 1 AND Sudhakar moves to Day 3
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
-                        .put("/api/cleaning-assignments/{id}/reassign", day0Id)
+                        .put("/api/cleaning-assignments/{id}/reassign", day1Id)
                         .header("Authorization", "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "newMemberId", veera.getId(),
                                 "reason", "Sudhakar is sick"))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.assignmentDate").value(day0Date))
+                .andExpect(jsonPath("$.assignmentDate").value(day1Date))
                 .andExpect(jsonPath("$.member.id").value(veera.getId()))
                 .andExpect(jsonPath("$.replacementSummary").value(org.hamcrest.Matchers.containsString("Swapped with Sudhakar")));
 
-        // Verify schedule now shows Veera on Day 0, Thanis on Day 1, Sudhakar on Day 2, Ajay on Day 3
+        // Verify schedule now shows Ajay on Day 0, Veera on Day 1, Thanis on Day 2, Sudhakar on Day 3
         MvcResult listRes = mockMvc.perform(get("/api/cleaning-assignments")
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
                 .andReturn();
         JsonNode listed = objectMapper.readTree(listRes.getResponse().getContentAsString());
         assertThat(listed).hasSize(4);
-        assertThat(listed.get(0).get("member").get("id").asLong()).isEqualTo(veera.getId());
-        assertThat(listed.get(1).get("member").get("id").asLong()).isEqualTo(thanis.getId());
-        assertThat(listed.get(2).get("assignmentDate").asString()).isEqualTo(day2Date);
-        assertThat(listed.get(2).get("member").get("id").asLong()).isEqualTo(sudhakar.getId());
-        assertThat(listed.get(2).get("replacementSummary").asString())
+        assertThat(listed.get(0).get("member").get("id").asLong()).isEqualTo(ajay.getId());
+        assertThat(listed.get(1).get("member").get("id").asLong()).isEqualTo(veera.getId());
+        assertThat(listed.get(2).get("member").get("id").asLong()).isEqualTo(thanis.getId());
+        assertThat(listed.get(3).get("assignmentDate").asString()).isEqualTo(day3Date);
+        assertThat(listed.get(3).get("member").get("id").asLong()).isEqualTo(sudhakar.getId());
+        assertThat(listed.get(3).get("replacementSummary").asString())
                 .contains("Swapped with Veera")
                 .contains("Sudhakar is sick");
-        assertThat(listed.get(3).get("member").get("id").asLong()).isEqualTo(ajay.getId());
     }
 
     @Test
@@ -920,6 +920,270 @@ class CleaningScheduleManagementIntegrationTest {
             assertThat(row.get("replacementSummary").isNull()).isTrue();
             assertThat(row.get("notes").isNull()).isTrue();
         }
+    }
+
+    @Test
+    void shouldAssignCleaningAlphabeticallyAppendMidCycleJoinerLastAndReSortNextFreshCycle() throws Exception {
+        // Registered intentionally out of alphabetical order: Zara -> Maya -> Arun
+        createMember("CLN-ALP-1", "Zara", "9899000101", LocalDate.now().minusDays(10), MemberStatus.ACTIVE, "alp_zara");
+        createMember("CLN-ALP-2", "Maya", "9899000102", LocalDate.now().minusDays(9), MemberStatus.ACTIVE, "alp_maya");
+        createMember("CLN-ALP-3", "Arun", "9899000103", LocalDate.now().minusDays(8), MemberStatus.ACTIVE, "alp_arun");
+
+        // Fresh cycle must be strictly alphabetical: Arun -> Maya -> Zara
+        mockMvc.perform(post("/api/cleaning-assignments/auto-generate")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "startOption", "TODAY",
+                                "allowSameDayOverlap", false))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.createdCount").value(3));
+
+        List<CleaningAssignment> cycle1 = cleaningAssignmentRepository
+                .findByStatusNotOrderByAssignmentDateAsc(AssignmentStatus.REMOVED);
+        assertThat(cycle1.stream().map(a -> a.getMember().getFullName()).toList())
+                .containsExactly("Arun", "Maya", "Zara");
+
+        // Deepak registers mid-cycle (alphabetically between Arun and Maya) -> appended LAST in current cycle
+        mockMvc.perform(post("/api/members")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "memberCode", "CLN-ALP-4",
+                                "fullName", "Deepak",
+                                "phoneNumber", "9899000104",
+                                "username", "alp_deepak",
+                                "initialPassword", "Pass12345!"))))
+                .andExpect(status().isCreated());
+
+        List<CleaningAssignment> afterJoin = cleaningAssignmentRepository
+                .findByStatusNotOrderByAssignmentDateAsc(AssignmentStatus.REMOVED);
+        assertThat(afterJoin.stream().map(a -> a.getMember().getFullName()).toList())
+                .containsExactly("Arun", "Maya", "Zara", "Deepak");
+
+        // Complete all 4 tasks in current cycle -> next fresh cycle auto-starts in full alphabetical order
+        for (CleaningAssignment task : afterJoin) {
+            mockMvc.perform(patch("/api/cleaning-assignments/{id}/status", task.getId())
+                            .header("Authorization", "Bearer " + adminToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(Map.of("status", "COMPLETED"))))
+                    .andExpect(status().isOk());
+        }
+
+        List<CleaningAssignment> allRows = cleaningAssignmentRepository
+                .findByStatusNotOrderByAssignmentDateAsc(AssignmentStatus.REMOVED);
+        assertThat(allRows).hasSize(8);
+        assertThat(allRows.subList(4, 8).stream().map(a -> a.getMember().getFullName()).toList())
+                .containsExactly("Arun", "Deepak", "Maya", "Zara");
+    }
+
+    @Test
+    void shouldRestrictMemberTaskCompletionToScheduledDateOnlyWhileAllowingAdmin() throws Exception {
+        Member cleaner = createMember("CLN-DT01", "Date Cleaner", "9899000201", LocalDate.now().minusDays(5), MemberStatus.ACTIVE, "dt_cleaner");
+        Member partner = createMember("CLN-DT02", "Date Partner", "9899000202", LocalDate.now().minusDays(4), MemberStatus.ACTIVE, "dt_partner");
+        String cleanerToken = loginAndExtractToken("CLN-DT01", "Pass12345!");
+
+        LocalDate today = LocalDate.now();
+        CleaningAssignment pastClean = new CleaningAssignment();
+        pastClean.setAssignmentDate(today.minusDays(1));
+        pastClean.setMember(cleaner);
+        pastClean.setStatus(AssignmentStatus.PENDING);
+        pastClean = cleaningAssignmentRepository.save(pastClean);
+
+        CleaningAssignment todayClean = new CleaningAssignment();
+        todayClean.setAssignmentDate(today);
+        todayClean.setMember(cleaner);
+        todayClean.setStatus(AssignmentStatus.PENDING);
+        todayClean = cleaningAssignmentRepository.save(todayClean);
+
+        CleaningAssignment futureClean = new CleaningAssignment();
+        futureClean.setAssignmentDate(today.plusDays(1));
+        futureClean.setMember(cleaner);
+        futureClean.setStatus(AssignmentStatus.PENDING);
+        futureClean = cleaningAssignmentRepository.save(futureClean);
+
+        com.anandham.foodmonitor.entity.CookingAssignment pastCook = new com.anandham.foodmonitor.entity.CookingAssignment();
+        pastCook.setAssignmentDate(today.minusDays(1));
+        pastCook.setStatus(AssignmentStatus.PENDING);
+        pastCook.addMemberSlot(cleaner, (short) 1);
+        pastCook.addMemberSlot(partner, (short) 2);
+        pastCook = cookingAssignmentRepository.save(pastCook);
+
+        com.anandham.foodmonitor.entity.CookingAssignment futureCook = new com.anandham.foodmonitor.entity.CookingAssignment();
+        futureCook.setAssignmentDate(today.plusDays(1));
+        futureCook.setStatus(AssignmentStatus.PENDING);
+        futureCook.addMemberSlot(cleaner, (short) 1);
+        futureCook.addMemberSlot(partner, (short) 2);
+        futureCook = cookingAssignmentRepository.save(futureCook);
+
+        // Member cannot complete past or future cleaning duty
+        mockMvc.perform(patch("/api/cleaning-assignments/{id}/status", pastClean.getId())
+                        .header("Authorization", "Bearer " + cleanerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("status", "COMPLETED"))))
+                .andExpect(status().isConflict());
+
+        mockMvc.perform(patch("/api/cleaning-assignments/{id}/status", futureClean.getId())
+                        .header("Authorization", "Bearer " + cleanerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("status", "COMPLETED"))))
+                .andExpect(status().isConflict());
+
+        // Member cannot complete past or future cooking duty
+        mockMvc.perform(patch("/api/cooking-assignments/{id}/status", pastCook.getId())
+                        .header("Authorization", "Bearer " + cleanerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("status", "COMPLETED"))))
+                .andExpect(status().isConflict());
+
+        mockMvc.perform(patch("/api/cooking-assignments/{id}/status", futureCook.getId())
+                        .header("Authorization", "Bearer " + cleanerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("status", "COMPLETED"))))
+                .andExpect(status().isConflict());
+
+        // Admin CAN resolve past cleaning duty, and then member CAN complete today's cleaning duty
+        mockMvc.perform(patch("/api/cleaning-assignments/{id}/status", pastClean.getId())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("status", "COMPLETED"))))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(patch("/api/cleaning-assignments/{id}/status", todayClean.getId())
+                        .header("Authorization", "Bearer " + cleanerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("status", "COMPLETED"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("COMPLETED"));
+    }
+
+    @Test
+    void shouldResetNextCycleToAlphabeticalOrderAfterSwapOrNonSwapReassign() throws Exception {
+        Member arun = createMember("CLN-RS01", "Arun", "9899000301", LocalDate.now().minusDays(10), MemberStatus.ACTIVE, "rs_arun");
+        createMember("CLN-RS02", "Bhavna", "9899000302", LocalDate.now().minusDays(9), MemberStatus.ACTIVE, "rs_bhavna");
+        createMember("CLN-RS03", "Maya", "9899000303", LocalDate.now().minusDays(8), MemberStatus.ACTIVE, "rs_maya");
+        Member zara = createMember("CLN-RS04", "Zara", "9899000304", LocalDate.now().minusDays(7), MemberStatus.ACTIVE, "rs_zara");
+
+        mockMvc.perform(post("/api/cleaning-assignments/auto-generate")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "startOption", "TODAY",
+                                "allowSameDayOverlap", false))))
+                .andExpect(status().isOk());
+
+        List<CleaningAssignment> cycle1 = cleaningAssignmentRepository
+                .findByStatusNotOrderByAssignmentDateAsc(AssignmentStatus.REMOVED);
+        assertThat(cycle1.stream().map(a -> a.getMember().getFullName()).toList())
+                .containsExactly("Arun", "Bhavna", "Maya", "Zara");
+
+        // 1) Two-way swap: Bhavna (day 1) <-> Zara (day 3) -> cycle 1 becomes Arun, Zara, Maya, Bhavna
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .put("/api/cleaning-assignments/{id}/reassign", cycle1.get(1).getId())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "newMemberId", zara.getId(),
+                                "reason", "Swap for cycle 1"))))
+                .andExpect(status().isOk());
+
+        List<CleaningAssignment> cycle1AfterSwap = cleaningAssignmentRepository
+                .findByStatusNotOrderByAssignmentDateAsc(AssignmentStatus.REMOVED);
+        assertThat(cycle1AfterSwap.stream().map(a -> a.getMember().getFullName()).toList())
+                .containsExactly("Arun", "Zara", "Maya", "Bhavna");
+
+        for (CleaningAssignment task : cycle1AfterSwap) {
+            mockMvc.perform(patch("/api/cleaning-assignments/{id}/status", task.getId())
+                            .header("Authorization", "Bearer " + adminToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(Map.of("status", "COMPLETED"))))
+                    .andExpect(status().isOk());
+        }
+
+        List<CleaningAssignment> afterCycle1 = cleaningAssignmentRepository
+                .findByStatusNotOrderByAssignmentDateAsc(AssignmentStatus.REMOVED);
+        assertThat(afterCycle1).hasSize(8);
+        List<CleaningAssignment> cycle2 = afterCycle1.subList(4, 8);
+        assertThat(cycle2.stream().map(a -> a.getMember().getFullName()).toList())
+                .containsExactly("Arun", "Bhavna", "Maya", "Zara");
+
+        // 2) Non-swap reassign: complete Arun (day 0 of cycle 2), then reassign Bhavna (day 1) to Arun (already completed, no pending counterpart)
+        mockMvc.perform(patch("/api/cleaning-assignments/{id}/status", cycle2.get(0).getId())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("status", "COMPLETED"))))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .put("/api/cleaning-assignments/{id}/reassign", cycle2.get(1).getId())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "newMemberId", arun.getId(),
+                                "reason", "Cover for Bhavna"))))
+                .andExpect(status().isOk());
+
+        for (int i = 1; i < 4; i++) {
+            mockMvc.perform(patch("/api/cleaning-assignments/{id}/status", cycle2.get(i).getId())
+                            .header("Authorization", "Bearer " + adminToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(Map.of("status", "COMPLETED"))))
+                    .andExpect(status().isOk());
+        }
+
+        // Cycle 3 MUST still start cleanly in strict alphabetical order: Arun, Bhavna, Maya, Zara
+        List<CleaningAssignment> afterCycle2 = cleaningAssignmentRepository
+                .findByStatusNotOrderByAssignmentDateAsc(AssignmentStatus.REMOVED);
+        assertThat(afterCycle2).hasSize(12);
+        assertThat(afterCycle2.subList(8, 12).stream().map(a -> a.getMember().getFullName()).toList())
+                .containsExactly("Arun", "Bhavna", "Maya", "Zara");
+    }
+
+    @Test
+    void shouldExcludeMemberDeactivatedMidCycleFromAutoGeneratedNextCycle() throws Exception {
+        createMember("CLN-DC01", "Arun", "9899000401", LocalDate.now().minusDays(10), MemberStatus.ACTIVE, "dc_arun");
+        Member bhavna = createMember("CLN-DC02", "Bhavna", "9899000402", LocalDate.now().minusDays(9), MemberStatus.ACTIVE, "dc_bhavna");
+        createMember("CLN-DC03", "Maya", "9899000403", LocalDate.now().minusDays(8), MemberStatus.ACTIVE, "dc_maya");
+        createMember("CLN-DC04", "Zara", "9899000404", LocalDate.now().minusDays(7), MemberStatus.ACTIVE, "dc_zara");
+
+        mockMvc.perform(post("/api/cleaning-assignments/auto-generate")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "startOption", "TODAY",
+                                "allowSameDayOverlap", false))))
+                .andExpect(status().isOk());
+
+        List<CleaningAssignment> cycle1 = cleaningAssignmentRepository
+                .findByStatusNotOrderByAssignmentDateAsc(AssignmentStatus.REMOVED);
+        assertThat(cycle1.stream().map(a -> a.getMember().getFullName()).toList())
+                .containsExactly("Arun", "Bhavna", "Maya", "Zara");
+
+        // Deactivate Bhavna while cycle 1 is running
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .patch("/api/members/{id}/deactivate", bhavna.getId())
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("INACTIVE"));
+
+        // Finish all remaining tasks in cycle 1
+        for (CleaningAssignment task : cycle1) {
+            mockMvc.perform(patch("/api/cleaning-assignments/{id}/status", task.getId())
+                            .header("Authorization", "Bearer " + adminToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(Map.of("status", "COMPLETED"))))
+                    .andExpect(status().isOk());
+        }
+
+        // Next cycle auto-generates ONLY the 3 remaining active members in A-Z order (Bhavna excluded)
+        List<CleaningAssignment> allRows = cleaningAssignmentRepository
+                .findByStatusNotOrderByAssignmentDateAsc(AssignmentStatus.REMOVED);
+        assertThat(allRows).hasSize(7);
+        List<CleaningAssignment> cycle2 = allRows.subList(4, 7);
+        assertThat(cycle2.stream().map(a -> a.getMember().getFullName()).toList())
+                .containsExactly("Arun", "Maya", "Zara");
+        assertThat(cycle2.stream().map(a -> a.getMember().getId()).toList())
+                .doesNotContain(bhavna.getId());
     }
 
     private Member createMember(

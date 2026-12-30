@@ -6,6 +6,7 @@ import { Badge } from '../components/Badge'
 import { Button } from '../components/Button'
 import { Card } from '../components/Card'
 import { EmptyState } from '../components/EmptyState'
+import { InputField } from '../components/FormFields'
 import { Icon } from '../components/Icons'
 import { LoadingSpinner } from '../components/LoadingSpinner'
 import { Modal } from '../components/Modal'
@@ -16,7 +17,7 @@ import { assignmentStatusBadge } from '../components/ScheduleActionModals'
 import { useAuth } from '../hooks/useAuth'
 import { cleaningApi, cookingApi, dashboardApi, foodApi, notificationsApi, signupRequestsApi } from '../services/api'
 import { formatApiError } from '../services/apiClient'
-import { addDaysIso, formatDisplayDate, todayIsoDate } from '../utils/date'
+import { addDaysIso, formatDisplayDate, memberDateLockReason, todayIsoDate } from '../utils/date'
 
 function buildWhatsAppUrl(phoneNumber, dutyLabel) {
   const digits = String(phoneNumber || '').replace(/\D/g, '')
@@ -26,7 +27,7 @@ function buildWhatsAppUrl(phoneNumber, dutyLabel) {
 }
 
 export function DashboardPage() {
-  const { user, isAdmin, isMember, unreadCount, setUnreadCount } = useAuth()
+  const { user, isAdmin, isMember, canManageFinance, unreadCount, setUnreadCount } = useAuth()
   const { openNotifications } = useOutletContext() || {}
   const [summary, setSummary] = useState(null)
   const [myCooking, setMyCooking] = useState([])
@@ -36,8 +37,15 @@ export function DashboardPage() {
   const [pendingSignupCount, setPendingSignupCount] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [feedback, setFeedback] = useState('')
   const [actionBusy, setActionBusy] = useState(false)
   const [mealModalOpen, setMealModalOpen] = useState(false)
+  const [postponeOpen, setPostponeOpen] = useState(false)
+  const [postponeCook, setPostponeCook] = useState(true)
+  const [postponeClean, setPostponeClean] = useState(true)
+  const [postponeReason, setPostponeReason] = useState('')
+  const [postponeBusy, setPostponeBusy] = useState(false)
+  const [postponeError, setPostponeError] = useState('')
 
   const loadDashboard = useCallback(async () => {
     setError('')
@@ -136,6 +144,56 @@ export function DashboardPage() {
       setError(formatApiError(err, 'Unable to update cleaning status'))
     } finally {
       setActionBusy(false)
+    }
+  }
+
+  const todayCookingPending =
+    summary?.todayCooking?.status === 'PENDING' && summary?.todayCooking?.assignmentDate === summary?.today
+      ? summary.todayCooking
+      : null
+  const todayCleaningPending =
+    summary?.todayCleaning?.status === 'PENDING' && summary?.todayCleaning?.assignmentDate === summary?.today
+      ? summary.todayCleaning
+      : null
+  const hasTodayPending = Boolean(todayCookingPending || todayCleaningPending)
+
+  const openPostponeTodayModal = () => {
+    setPostponeCook(Boolean(todayCookingPending))
+    setPostponeClean(Boolean(todayCleaningPending))
+    setPostponeReason('')
+    setPostponeError('')
+    setPostponeOpen(true)
+  }
+
+  const handlePostponeTodaySubmit = async (event) => {
+    event.preventDefault()
+    const doCook = Boolean(todayCookingPending && postponeCook)
+    const doClean = Boolean(todayCleaningPending && postponeClean)
+    if (!doCook && !doClean) {
+      setPostponeError('Select at least one duty to postpone.')
+      return
+    }
+    setPostponeError('')
+    setPostponeBusy(true)
+    setFeedback('')
+    try {
+      const payload = { reason: postponeReason.trim() || undefined }
+      const done = []
+      if (doCook) {
+        await cookingApi.postpone(todayCookingPending.id, payload)
+        done.push('Cooking')
+      }
+      if (doClean) {
+        await cleaningApi.postpone(todayCleaningPending.id, payload)
+        done.push('Cleaning')
+      }
+      setPostponeOpen(false)
+      setFeedback(`Postponed today's ${done.join(' & ')} to tomorrow — following duties shifted forward by 1 day.`)
+      await loadDashboard()
+    } catch (err) {
+      setPostponeError(formatApiError(err, 'Unable to postpone today’s duties'))
+    } finally {
+      setPostponeBusy(false)
     }
   }
 
@@ -298,6 +356,26 @@ export function DashboardPage() {
         <Alert tone="error" onDismiss={() => setError('')}>
           {error}
         </Alert>
+        <Alert tone="success" onDismiss={() => setFeedback('')}>
+          {feedback}
+        </Alert>
+
+        {canManageFinance && (
+          <Button
+            variant="secondary"
+            onClick={openPostponeTodayModal}
+            disabled={!hasTodayPending}
+            title={!hasTodayPending ? 'No pending duty scheduled for today' : 'Postpone today’s cooking and/or cleaning to tomorrow'}
+            style={{ width: '100%' }}
+          >
+            <Icon name="calendar" size={16} />
+            <span>
+              {hasTodayPending
+                ? "Postpone Today's Duties (Cooking & Cleaning)"
+                : 'Postpone Today (No pending duty today)'}
+            </span>
+          </Button>
+        )}
 
         {isAdmin && pendingSignupCount > 0 && (
           <Alert tone="info">
@@ -346,7 +424,7 @@ export function DashboardPage() {
               {nextMyCooking && (
                 <div className="duty-person-row">
                   <div className="duty-person-main">
-                    <MemberAvatar name={user?.fullName} tone="cooking" size={30} />
+                    <MemberAvatar name={user?.fullName} src={user?.profilePhoto} tone="cooking" size={30} />
                     <div>
                       <div style={{ fontWeight: 600, fontSize: 'var(--text-sm)' }}>
                         Cooking · {formatDisplayDate(nextMyCooking.assignmentDate)}
@@ -360,25 +438,31 @@ export function DashboardPage() {
                       </div>
                     </div>
                   </div>
-                  {isAdmin || completeFoodDates.has(nextMyCooking.assignmentDate) ? (
-                    <Button
-                      size="sm"
-                      disabled={actionBusy}
-                      onClick={() => updateCookingStatus(nextMyCooking.id, 'COMPLETED', nextMyCooking.notes)}
-                    >
-                      Done
-                    </Button>
-                  ) : (
-                    <Link to={`/food?date=${nextMyCooking.assignmentDate}`} className="btn btn-primary btn-sm">
-                      Fill Food
-                    </Link>
-                  )}
+                  {(() => {
+                    const lockHint = !isAdmin ? memberDateLockReason(nextMyCooking.assignmentDate) : ''
+                    if (lockHint) {
+                      return <span className="mobile-feed-meta">{lockHint}</span>
+                    }
+                    return isAdmin || completeFoodDates.has(nextMyCooking.assignmentDate) ? (
+                      <Button
+                        size="sm"
+                        disabled={actionBusy}
+                        onClick={() => updateCookingStatus(nextMyCooking.id, 'COMPLETED', nextMyCooking.notes)}
+                      >
+                        Done
+                      </Button>
+                    ) : (
+                      <Link to={`/food?date=${nextMyCooking.assignmentDate}`} className="btn btn-primary btn-sm">
+                        Fill Food
+                      </Link>
+                    )
+                  })()}
                 </div>
               )}
               {nextMyCleaning && (
                 <div className="duty-person-row">
                   <div className="duty-person-main">
-                    <MemberAvatar name={user?.fullName} tone="cleaning" size={30} />
+                    <MemberAvatar name={user?.fullName} src={user?.profilePhoto} tone="cleaning" size={30} />
                     <div>
                       <div style={{ fontWeight: 600, fontSize: 'var(--text-sm)' }}>
                         Cleaning · {formatDisplayDate(nextMyCleaning.assignmentDate)}
@@ -386,13 +470,21 @@ export function DashboardPage() {
                       <div className="mobile-feed-meta">Kitchen cleaning shift</div>
                     </div>
                   </div>
-                  <Button
-                    size="sm"
-                    disabled={actionBusy}
-                    onClick={() => updateCleaningStatus(nextMyCleaning.id, 'COMPLETED', nextMyCleaning.notes)}
-                  >
-                    Done
-                  </Button>
+                  {(() => {
+                    const lockHint = !isAdmin ? memberDateLockReason(nextMyCleaning.assignmentDate) : ''
+                    if (lockHint) {
+                      return <span className="mobile-feed-meta">{lockHint}</span>
+                    }
+                    return (
+                      <Button
+                        size="sm"
+                        disabled={actionBusy}
+                        onClick={() => updateCleaningStatus(nextMyCleaning.id, 'COMPLETED', nextMyCleaning.notes)}
+                      >
+                        Done
+                      </Button>
+                    )
+                  })()}
                 </div>
               )}
             </div>
@@ -418,7 +510,7 @@ export function DashboardPage() {
                 {activeCooking.cooks.map((slot) => (
                   <div key={slot.slotOrder} className="duty-person-row">
                     <div className="duty-person-main">
-                      <MemberAvatar name={slot.member?.fullName} tone="cooking" size={32} />
+                      <MemberAvatar name={slot.member?.fullName} src={slot.member?.profilePhoto} tone="cooking" size={32} />
                       <div>
                         <div style={{ fontWeight: 600, fontSize: 'var(--text-sm)' }}>
                           {slot.member?.fullName}
@@ -447,7 +539,11 @@ export function DashboardPage() {
               </div>
               <div className="mobile-feed-actions">
                 {(isAdmin || (isActiveCook && activeCooking.status !== 'COMPLETED')) &&
-                  (isAdmin || hasActiveFoodDetails ? (
+                  (!isAdmin && memberDateLockReason(activeCooking.assignmentDate) ? (
+                    <span className="mobile-feed-meta">
+                      {memberDateLockReason(activeCooking.assignmentDate)}
+                    </span>
+                  ) : isAdmin || hasActiveFoodDetails ? (
                     <Button
                       variant={activeCooking.status === 'COMPLETED' ? 'secondary' : 'primary'}
                       size="sm"
@@ -498,7 +594,7 @@ export function DashboardPage() {
             <>
               <div className="duty-person-row" style={{ marginTop: '0.75rem' }}>
                 <div className="duty-person-main">
-                  <MemberAvatar name={activeCleaning.member?.fullName} tone="cleaning" size={32} />
+                  <MemberAvatar name={activeCleaning.member?.fullName} src={activeCleaning.member?.profilePhoto} tone="cleaning" size={32} />
                   <div>
                     <div style={{ fontWeight: 600, fontSize: 'var(--text-sm)' }}>
                       {activeCleaning.member?.fullName}
@@ -530,22 +626,27 @@ export function DashboardPage() {
                 </div>
               )}
               <div className="mobile-feed-actions">
-                {(isAdmin || (isActiveCleaner && activeCleaning.status !== 'COMPLETED')) && (
-                  <Button
-                    variant={activeCleaning.status === 'COMPLETED' ? 'secondary' : 'primary'}
-                    size="sm"
-                    disabled={actionBusy}
-                    onClick={() =>
-                      updateCleaningStatus(
-                        activeCleaning.id,
-                        activeCleaning.status === 'COMPLETED' ? 'PENDING' : 'COMPLETED',
-                        activeCleaning.notes
-                      )
-                    }
-                  >
-                    {activeCleaning.status === 'COMPLETED' ? 'Reopen as Pending' : 'Mark Cleaning Completed'}
-                  </Button>
-                )}
+                {(isAdmin || (isActiveCleaner && activeCleaning.status !== 'COMPLETED')) &&
+                  (!isAdmin && memberDateLockReason(activeCleaning.assignmentDate) ? (
+                    <span className="mobile-feed-meta">
+                      {memberDateLockReason(activeCleaning.assignmentDate)}
+                    </span>
+                  ) : (
+                    <Button
+                      variant={activeCleaning.status === 'COMPLETED' ? 'secondary' : 'primary'}
+                      size="sm"
+                      disabled={actionBusy}
+                      onClick={() =>
+                        updateCleaningStatus(
+                          activeCleaning.id,
+                          activeCleaning.status === 'COMPLETED' ? 'PENDING' : 'COMPLETED',
+                          activeCleaning.notes
+                        )
+                      }
+                    >
+                      {activeCleaning.status === 'COMPLETED' ? 'Reopen as Pending' : 'Mark Cleaning Completed'}
+                    </Button>
+                  ))}
                 <Link to="/cleaning" className="btn btn-ghost btn-sm">
                   Full schedule
                 </Link>
@@ -694,6 +795,17 @@ export function DashboardPage() {
             <Icon name="dish" size={16} />
             <span>{showingTomorrow ? "View tomorrow's meal" : "View today's meal"}</span>
           </Button>
+          {canManageFinance && (
+            <Button
+              variant="secondary"
+              onClick={openPostponeTodayModal}
+              disabled={!hasTodayPending}
+              title={!hasTodayPending ? 'No pending duty scheduled for today' : 'Postpone today’s cooking and/or cleaning to tomorrow'}
+            >
+              <Icon name="calendar" size={16} />
+              <span>Postpone Today</span>
+            </Button>
+          )}
           {isAdmin && (
             <Link to="/cooking" className="btn btn-primary">
               Manage cooking schedule
@@ -706,6 +818,9 @@ export function DashboardPage() {
 
       <Alert tone="error" onDismiss={() => setError('')}>
         {error}
+      </Alert>
+      <Alert tone="success" onDismiss={() => setFeedback('')}>
+        {feedback}
       </Alert>
 
       {isAdmin && pendingSignupCount > 0 && (
@@ -744,14 +859,20 @@ export function DashboardPage() {
             {myCooking.length > 0 ? (
               <div className="stack-sm">
                 {myCooking.slice(0, 4).map((assignment) => {
-                  const partners = assignment.cooks
-                    .filter((s) => s.member?.id !== user?.memberId)
-                    .map((s) => s.member?.fullName)
-                    .join(', ')
+                  const partnerSlots = assignment.cooks.filter((s) => s.member?.id !== user?.memberId)
+                  const partners = partnerSlots.map((s) => s.member?.fullName).join(', ')
+                  const partnerPhoto = partnerSlots.length > 0
+                    ? partnerSlots[0]?.member?.profilePhoto
+                    : user?.profilePhoto
                   return (
                     <div key={assignment.id} className="duty-person-row">
                       <div className="duty-person-main">
-                        <MemberAvatar name={partners || user?.fullName} tone="cooking" size={34} />
+                        <MemberAvatar
+                          name={partners || user?.fullName}
+                          src={partnerPhoto}
+                          tone="cooking"
+                          size={34}
+                        />
                         <div>
                           <div style={{ fontWeight: 600, fontSize: 'var(--text-sm)' }}>
                             {formatDisplayDate(assignment.assignmentDate)}
@@ -764,7 +885,11 @@ export function DashboardPage() {
                       <div className="row-wrap" style={{ gap: '0.5rem' }}>
                         {assignmentStatusBadge(assignment.status)}
                         {assignment.status === 'PENDING' &&
-                          (isAdmin || completeFoodDates.has(assignment.assignmentDate) ? (
+                          (!isAdmin && memberDateLockReason(assignment.assignmentDate) ? (
+                            <span className="mobile-feed-meta">
+                              {memberDateLockReason(assignment.assignmentDate)}
+                            </span>
+                          ) : isAdmin || completeFoodDates.has(assignment.assignmentDate) ? (
                             <Button
                               size="sm"
                               disabled={actionBusy}
@@ -806,7 +931,7 @@ export function DashboardPage() {
                 {myCleaning.slice(0, 4).map((assignment) => (
                   <div key={assignment.id} className="duty-person-row">
                     <div className="duty-person-main">
-                      <MemberAvatar name={user?.fullName} tone="cleaning" size={34} />
+                      <MemberAvatar name={user?.fullName} src={user?.profilePhoto} tone="cleaning" size={34} />
                       <div>
                         <div style={{ fontWeight: 600, fontSize: 'var(--text-sm)' }}>
                           {formatDisplayDate(assignment.assignmentDate)}
@@ -818,15 +943,20 @@ export function DashboardPage() {
                     </div>
                     <div className="row-wrap" style={{ gap: '0.5rem' }}>
                       {assignmentStatusBadge(assignment.status)}
-                      {assignment.status === 'PENDING' && (
-                        <Button
-                          size="sm"
-                          disabled={actionBusy}
-                          onClick={() => updateCleaningStatus(assignment.id, 'COMPLETED', assignment.notes)}
-                        >
-                          Mark Completed
-                        </Button>
-                      )}
+                      {assignment.status === 'PENDING' &&
+                        (!isAdmin && memberDateLockReason(assignment.assignmentDate) ? (
+                          <span className="mobile-feed-meta">
+                            {memberDateLockReason(assignment.assignmentDate)}
+                          </span>
+                        ) : (
+                          <Button
+                            size="sm"
+                            disabled={actionBusy}
+                            onClick={() => updateCleaningStatus(assignment.id, 'COMPLETED', assignment.notes)}
+                          >
+                            Mark Completed
+                          </Button>
+                        ))}
                     </div>
                   </div>
                 ))}
@@ -862,7 +992,7 @@ export function DashboardPage() {
                 {activeCooking.cooks.map((slot) => (
                   <div key={slot.slotOrder} className="duty-person-row">
                     <div className="duty-person-main">
-                      <MemberAvatar name={slot.member?.fullName} tone="cooking" size={34} />
+                      <MemberAvatar name={slot.member?.fullName} src={slot.member?.profilePhoto} tone="cooking" size={34} />
                       <div>
                         <div style={{ fontWeight: 600 }}>{slot.member?.fullName}</div>
                         <div className="mono" style={{ color: 'var(--color-text-muted)', fontSize: 'var(--text-xs)' }}>
@@ -894,7 +1024,11 @@ export function DashboardPage() {
               )}
               {(isAdmin || (isActiveCook && activeCooking.status !== 'COMPLETED')) && (
                 <div className="stack-sm" style={{ gap: '0.4rem' }}>
-                  {isAdmin || hasActiveFoodDetails ? (
+                  {!isAdmin && memberDateLockReason(activeCooking.assignmentDate) ? (
+                    <p className="field-hint">
+                      {memberDateLockReason(activeCooking.assignmentDate)}
+                    </p>
+                  ) : isAdmin || hasActiveFoodDetails ? (
                     <div>
                       <Button
                         variant={activeCooking.status === 'COMPLETED' ? 'secondary' : 'primary'}
@@ -957,7 +1091,7 @@ export function DashboardPage() {
             <div className="stack-md">
               <div className="duty-person-row">
                 <div className="duty-person-main">
-                  <MemberAvatar name={activeCleaning.member?.fullName} tone="cleaning" size={34} />
+                  <MemberAvatar name={activeCleaning.member?.fullName} src={activeCleaning.member?.profilePhoto} tone="cleaning" size={34} />
                   <div>
                     <div style={{ fontWeight: 600 }}>{activeCleaning.member?.fullName}</div>
                     <div className="mono" style={{ color: 'var(--color-text-muted)', fontSize: 'var(--text-xs)' }}>
@@ -993,24 +1127,29 @@ export function DashboardPage() {
                   Note: {activeCleaning.notes}
                 </p>
               )}
-              {(isAdmin || (isActiveCleaner && activeCleaning.status !== 'COMPLETED')) && (
-                <div>
-                  <Button
-                    variant={activeCleaning.status === 'COMPLETED' ? 'secondary' : 'primary'}
-                    size="sm"
-                    disabled={actionBusy}
-                    onClick={() =>
-                      updateCleaningStatus(
-                        activeCleaning.id,
-                        activeCleaning.status === 'COMPLETED' ? 'PENDING' : 'COMPLETED',
-                        activeCleaning.notes
-                      )
-                    }
-                  >
-                    {activeCleaning.status === 'COMPLETED' ? 'Reopen as Pending' : 'Mark Cleaning Completed'}
-                  </Button>
-                </div>
-              )}
+              {(isAdmin || (isActiveCleaner && activeCleaning.status !== 'COMPLETED')) &&
+                (!isAdmin && memberDateLockReason(activeCleaning.assignmentDate) ? (
+                  <p className="field-hint">
+                    {memberDateLockReason(activeCleaning.assignmentDate)}
+                  </p>
+                ) : (
+                  <div>
+                    <Button
+                      variant={activeCleaning.status === 'COMPLETED' ? 'secondary' : 'primary'}
+                      size="sm"
+                      disabled={actionBusy}
+                      onClick={() =>
+                        updateCleaningStatus(
+                          activeCleaning.id,
+                          activeCleaning.status === 'COMPLETED' ? 'PENDING' : 'COMPLETED',
+                          activeCleaning.notes
+                        )
+                      }
+                    >
+                      {activeCleaning.status === 'COMPLETED' ? 'Reopen as Pending' : 'Mark Cleaning Completed'}
+                    </Button>
+                  </div>
+                ))}
               {!isAdmin && isActiveCleaner && activeCleaning.status === 'COMPLETED' && (
                 <p className="field-hint">
                   Completed. Only an admin can reverse a completed duty.
@@ -1157,7 +1296,7 @@ export function DashboardPage() {
                 header: 'Member',
                 render: (r) => (
                   <div className="duty-person-main">
-                    <MemberAvatar name={r.fullName} size={28} />
+                    <MemberAvatar name={r.fullName} src={r.profilePhoto} size={28} />
                     <div>
                       <div style={{ fontWeight: 500 }}>{r.fullName}</div>
                       <div className="mono" style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)' }}>
@@ -1284,6 +1423,7 @@ export function DashboardPage() {
                     <div className="duty-person-main">
                       <MemberAvatar
                         name={slot.member?.fullName}
+                        src={slot.member?.profilePhoto}
                         tone="cooking"
                         size={32}
                       />
@@ -1313,6 +1453,68 @@ export function DashboardPage() {
             )}
           </div>
         </div>
+      </Modal>
+
+      <Modal
+        open={postponeOpen}
+        title={`Postpone Today's Duties (${summary?.today || ''})`}
+        onClose={() => setPostponeOpen(false)}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setPostponeOpen(false)} disabled={postponeBusy}>
+              Cancel
+            </Button>
+            <Button type="submit" form="postpone-both-form" disabled={postponeBusy}>
+              {postponeBusy ? 'Postponing...' : 'Postpone to Tomorrow'}
+            </Button>
+          </>
+        }
+      >
+        <form id="postpone-both-form" className="stack-md" onSubmit={handlePostponeTodaySubmit}>
+          <Alert tone="error">{postponeError}</Alert>
+          <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>
+            Moves selected duties for <strong>{formatDisplayDate(summary?.today)}</strong> to tomorrow and shifts
+            all following pending duties forward by 1 day in the exact same order.
+          </p>
+          <div className="stack-sm">
+            {todayCookingPending && (
+              <label className="row-wrap" style={{ fontSize: 'var(--text-sm)', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={postponeCook}
+                  onChange={(e) => setPostponeCook(e.target.checked)}
+                  disabled={postponeBusy}
+                />
+                <span>
+                  <strong>Cooking:</strong>{' '}
+                  {todayCookingPending.cooks.map((s) => s.member?.fullName).join(' & ')}
+                </span>
+              </label>
+            )}
+            {todayCleaningPending && (
+              <label className="row-wrap" style={{ fontSize: 'var(--text-sm)', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={postponeClean}
+                  onChange={(e) => setPostponeClean(e.target.checked)}
+                  disabled={postponeBusy}
+                />
+                <span>
+                  <strong>Cleaning:</strong> {todayCleaningPending.member?.fullName}
+                </span>
+              </label>
+            )}
+          </div>
+          <InputField
+            label="Reason (Optional)"
+            name="postponeBothReason"
+            value={postponeReason}
+            onChange={(e) => setPostponeReason(e.target.value)}
+            placeholder="e.g., Outside food / Hostel event"
+            hint="Recorded in audit history and sent in member notifications."
+            maxLength={250}
+          />
+        </form>
       </Modal>
     </>
   )

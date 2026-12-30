@@ -9,5 +9,6 @@ public record UserProfileDto(
         String fullName,
         String phoneNumber,
         String profilePhoto,
-        boolean mustChangePassword) {
+        boolean mustChangePassword,
+        boolean financeManager) {
 }

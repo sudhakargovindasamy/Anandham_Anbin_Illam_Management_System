@@ -8,6 +8,7 @@ import { EmptyState } from '../components/EmptyState'
 import { InputField, SelectField } from '../components/FormFields'
 import { LoadingSpinner } from '../components/LoadingSpinner'
 import { Modal } from '../components/Modal'
+import { RowActionsMenu } from '../components/RowActionsMenu'
 import {
   StatusUpdateModal,
   assignmentStatusBadge,
@@ -16,10 +17,10 @@ import { DataTable } from '../components/Table'
 import { useAuth } from '../hooks/useAuth'
 import { cleaningApi, membersApi } from '../services/api'
 import { formatApiError } from '../services/apiClient'
-import { addDaysIso, formatDisplayDate, formatTimestamp, todayIsoDate } from '../utils/date'
+import { addDaysIso, formatDisplayDate, formatTimestamp, memberDateLockReason, todayIsoDate } from '../utils/date'
 
 export function CleaningPage() {
-  const { user, isAdmin, isMember } = useAuth()
+  const { user, isAdmin, isMember, canManageFinance } = useAuth()
   const [myOnly, setMyOnly] = useState(false)
   const [assignments, setAssignments] = useState([])
   const [activeMembers, setActiveMembers] = useState([])
@@ -44,6 +45,10 @@ export function CleaningPage() {
   const [removeReason, setRemoveReason] = useState('')
   const [removeBusy, setRemoveBusy] = useState(false)
   const [removeError, setRemoveError] = useState('')
+  const [postponeTarget, setPostponeTarget] = useState(null)
+  const [postponeReason, setPostponeReason] = useState('')
+  const [postponeBusy, setPostponeBusy] = useState(false)
+  const [postponeError, setPostponeError] = useState('')
 
   const loadData = useCallback(async () => {
     setError('')
@@ -208,6 +213,50 @@ export function CleaningPage() {
     }
   }
 
+  const openPostponeModal = (assignment) => {
+    setPostponeTarget(assignment)
+    setPostponeReason('')
+    if (assignment.assignmentDate !== todayIsoDate()) {
+      setPostponeError(
+        `Only today's cleaning duty (${todayIsoDate()}) can be postponed. Selected date is ${assignment.assignmentDate}.`
+      )
+    } else {
+      setPostponeError('')
+    }
+  }
+
+  const isPostponeBlocked = Boolean(postponeTarget && postponeTarget.assignmentDate !== todayIsoDate())
+
+  const handlePostponeSubmit = async (event) => {
+    event.preventDefault()
+    if (!postponeTarget) return
+    if (postponeTarget.assignmentDate !== todayIsoDate()) {
+      setPostponeError(
+        `Only today's cleaning duty (${todayIsoDate()}) can be postponed. Selected date is ${postponeTarget.assignmentDate}.`
+      )
+      return
+    }
+    setPostponeError('')
+    setPostponeBusy(true)
+    try {
+      const shifted = await cleaningApi.postpone(postponeTarget.id, {
+        reason: postponeReason.trim() || undefined,
+      })
+      const count = Array.isArray(shifted) ? shifted.length : 1
+      setPostponeTarget(null)
+      setFeedback(
+        `Postponed ${postponeTarget.assignmentDate} to next day — shifted ${count} pending cleaning ${
+          count === 1 ? 'duty' : 'duties'
+        } forward by 1 day.`
+      )
+      await Promise.all([loadData(), loadAdminMetadata()])
+    } catch (err) {
+      setPostponeError(formatApiError(err, 'Unable to postpone cleaning duty'))
+    } finally {
+      setPostponeBusy(false)
+    }
+  }
+
   const hasEarlierPending = (assignment) => {
     if (assignment.status !== 'PENDING') return false
     return assignments.some(
@@ -219,7 +268,22 @@ export function CleaningPage() {
     if (assignment.status === 'REMOVED') return false
     if (isAdmin) return true
     const isAssigned = Boolean(user?.memberId && assignment.member?.id === user.memberId)
-    return isAssigned && assignment.status !== 'COMPLETED' && !hasEarlierPending(assignment)
+    return (
+      isAssigned &&
+      assignment.status !== 'COMPLETED' &&
+      !hasEarlierPending(assignment) &&
+      assignment.assignmentDate === todayIsoDate()
+    )
+  }
+
+  const getMemberLockHint = (assignment) => {
+    if (isAdmin || assignment.status !== 'PENDING') return ''
+    const isAssigned = Boolean(user?.memberId && assignment.member?.id === user.memberId)
+    if (!isAssigned) return ''
+    const dateLock = memberDateLockReason(assignment.assignmentDate)
+    if (dateLock) return dateLock
+    if (hasEarlierPending(assignment)) return 'Complete today / earlier day first'
+    return ''
   }
 
   const eligibleReplacements = reassignTarget
@@ -457,6 +521,7 @@ export function CleaningPage() {
                     <div className="duty-person-main">
                       <MemberAvatar
                         name={r.member?.fullName}
+                        src={r.member?.profilePhoto}
                         tone={isRemoved ? 'neutral' : 'cleaning'}
                         size={30}
                       />
@@ -503,7 +568,7 @@ export function CleaningPage() {
                     </div>
                   )}
 
-                  {(canUpdateAssignment(r) || (isAdmin && !isRemoved) || (!isAdmin && hasEarlierPending(r))) && (
+                  {(canUpdateAssignment(r) || (isAdmin && !isRemoved) || Boolean(getMemberLockHint(r)) || (canManageFinance && r.status === 'PENDING')) && (
                     <div className="mobile-feed-actions">
                       {canUpdateAssignment(r) && (
                         <Button
@@ -519,6 +584,15 @@ export function CleaningPage() {
                           Reassign Cleaner
                         </Button>
                       )}
+                      {canManageFinance && r.status === 'PENDING' && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => openPostponeModal(r)}
+                        >
+                          Postpone (+1 Day)
+                        </Button>
+                      )}
                       {isAdmin && r.status === 'PENDING' && (
                         <Button
                           variant="danger"
@@ -530,8 +604,8 @@ export function CleaningPage() {
                           Remove
                         </Button>
                       )}
-                      {!isAdmin && hasEarlierPending(r) && (
-                        <span className="mobile-feed-meta">Complete today / earlier day first</span>
+                      {getMemberLockHint(r) && (
+                        <span className="mobile-feed-meta">{getMemberLockHint(r)}</span>
                       )}
                     </div>
                   )}
@@ -606,6 +680,7 @@ export function CleaningPage() {
                         <div className="row-wrap" style={{ gap: '0.45rem' }}>
                           <MemberAvatar
                             name={r.member?.fullName}
+                            src={r.member?.profilePhoto}
                             tone={isRemoved ? 'neutral' : 'cleaning'}
                             size={28}
                           />
@@ -683,8 +758,9 @@ export function CleaningPage() {
                 {
                   key: 'actions',
                   header: 'Actions',
+                  align: 'right',
                   render: (r) => (
-                    <div className="row-wrap">
+                    <div className="member-actions-cell">
                       {canUpdateAssignment(r) && (
                         <Button
                           variant={isAdmin ? 'secondary' : 'primary'}
@@ -694,24 +770,37 @@ export function CleaningPage() {
                           {isAdmin ? 'Update Status' : 'Mark Completed'}
                         </Button>
                       )}
-                      {isAdmin && r.status === 'PENDING' && (
-                        <Button variant="ghost" size="sm" onClick={() => openReassignModal(r)}>
-                          Reassign Cleaner
-                        </Button>
+                      {getMemberLockHint(r) && (
+                        <span className="mobile-feed-meta">{getMemberLockHint(r)}</span>
                       )}
-                      {isAdmin && r.status === 'PENDING' && (
-                        <Button
-                          variant="danger"
-                          size="sm"
-                          disabled={activeMembers.length < 2}
-                          title={activeMembers.length < 2 ? 'At least 2 active members are required to reassign' : undefined}
-                          onClick={() => openRemoveModal(r)}
-                        >
-                          Remove
-                        </Button>
-                      )}
-                      {!isAdmin && hasEarlierPending(r) && (
-                        <span className="mobile-feed-meta">Complete today / earlier day first</span>
+                      {canManageFinance && r.status === 'PENDING' && (
+                        <RowActionsMenu
+                          label={`More actions for ${r.assignmentDate}`}
+                          items={[
+                            isAdmin && {
+                              key: 'reassign',
+                              label: 'Reassign Cleaner',
+                              onClick: () => openReassignModal(r),
+                            },
+                            {
+                              key: 'postpone',
+                              label: 'Postpone (+1 Day)',
+                              onClick: () => openPostponeModal(r),
+                            },
+                            isAdmin && {
+                              key: 'remove',
+                              label: 'Remove',
+                              tone: 'danger',
+                              dividerBefore: true,
+                              disabled: activeMembers.length < 2,
+                              title:
+                                activeMembers.length < 2
+                                  ? 'At least 2 active members are required to reassign'
+                                  : undefined,
+                              onClick: () => openRemoveModal(r),
+                            },
+                          ]}
+                        />
                       )}
                     </div>
                   ),
@@ -856,6 +945,59 @@ export function CleaningPage() {
             required
           />
         </form>
+      </Modal>
+
+      <Modal
+        open={Boolean(postponeTarget)}
+        title={
+          isPostponeBlocked
+            ? `Cannot Postpone (${postponeTarget?.assignmentDate || ''})`
+            : `Postpone Cleaning (${postponeTarget?.assignmentDate || ''})`
+        }
+        onClose={() => setPostponeTarget(null)}
+        footer={
+          isPostponeBlocked ? (
+            <Button variant="secondary" onClick={() => setPostponeTarget(null)}>
+              OK
+            </Button>
+          ) : (
+            <>
+              <Button variant="secondary" onClick={() => setPostponeTarget(null)} disabled={postponeBusy}>
+                Cancel
+              </Button>
+              <Button type="submit" form="postpone-clean-form" disabled={postponeBusy}>
+                {postponeBusy ? 'Postponing...' : 'Postpone to Next Day'}
+              </Button>
+            </>
+          )
+        }
+      >
+        {isPostponeBlocked ? (
+          <div className="stack-md">
+            <Alert tone="warning">{postponeError}</Alert>
+            <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>
+              Postpone is allowed only on the scheduled day (today: <strong>{todayIsoDate()}</strong>).
+            </p>
+          </div>
+        ) : (
+          <form id="postpone-clean-form" className="stack-md" onSubmit={handlePostponeSubmit}>
+            <Alert tone="error">{postponeError}</Alert>
+            <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>
+              This moves <strong>{formatDisplayDate(postponeTarget?.assignmentDate)}</strong>&apos;s cleaner (
+              <strong>{postponeTarget?.member?.fullName}</strong>) to the next day and shifts all following pending
+              cleaning duties forward by 1 day in the exact same order.
+            </p>
+            <InputField
+              label="Reason (Optional)"
+              name="postponeReason"
+              value={postponeReason}
+              onChange={(e) => setPostponeReason(e.target.value)}
+              placeholder="e.g., Outside food / Hostel event"
+              hint="Recorded in audit history and sent in member notifications."
+              maxLength={250}
+            />
+          </form>
+        )}
       </Modal>
     </div>
   )

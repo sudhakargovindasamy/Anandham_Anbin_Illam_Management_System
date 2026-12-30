@@ -201,6 +201,30 @@ export function Icon({ name, size = 18 }) {
           <line x1="12" y1="15" x2="12" y2="3" />
         </svg>
       )
+    case 'wallet':
+      return (
+        <svg {...props}>
+          <path d="M3 7a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v2" />
+          <rect x="3" y="7" width="18" height="13" rx="2" />
+          <path d="M16 13.5h5v3h-5a1.5 1.5 0 0 1 0-3z" />
+        </svg>
+      )
+    case 'database':
+      return (
+        <svg {...props}>
+          <ellipse cx="12" cy="5.5" rx="8" ry="3" />
+          <path d="M4 5.5v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6" />
+          <path d="M4 11.5v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6" />
+        </svg>
+      )
+    case 'more':
+      return (
+        <svg {...props}>
+          <circle cx="12" cy="5.5" r="1.4" fill="currentColor" stroke="none" />
+          <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
+          <circle cx="12" cy="18.5" r="1.4" fill="currentColor" stroke="none" />
+        </svg>
+      )
     default:
       return null
   }

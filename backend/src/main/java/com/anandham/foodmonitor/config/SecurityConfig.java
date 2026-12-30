@@ -61,7 +61,7 @@ public class SecurityConfig {
                         .requestMatchers("/error", "/actuator/health").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers("/actuator/**").hasRole("ADMIN")
-                        .requestMatchers("/api/members/**", "/api/signup-requests/**").hasRole("ADMIN")
+                        .requestMatchers("/api/members/**", "/api/signup-requests/**", "/api/database/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST,
                                 "/api/cooking-assignments/generate",
                                 "/api/cleaning-assignments/generate",
@@ -70,8 +70,6 @@ public class SecurityConfig {
                                 "/api/cooking-assignments/*/reassign",
                                 "/api/cleaning-assignments/*/reassign").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/notifications").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.GET, "/api/bills", "/api/bills/analytics").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.PATCH, "/api/bills/*/review").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .authenticationEntryPoint(authenticationEntryPoint)

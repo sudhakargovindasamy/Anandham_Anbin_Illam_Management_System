@@ -7,5 +7,6 @@ public record MemberSummaryDto(
         String memberCode,
         String fullName,
         String phoneNumber,
-        MemberStatus status) {
+        MemberStatus status,
+        String profilePhoto) {
 }

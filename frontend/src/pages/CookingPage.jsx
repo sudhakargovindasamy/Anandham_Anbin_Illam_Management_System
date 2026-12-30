@@ -9,6 +9,7 @@ import { EmptyState } from '../components/EmptyState'
 import { InputField, SelectField } from '../components/FormFields'
 import { LoadingSpinner } from '../components/LoadingSpinner'
 import { Modal } from '../components/Modal'
+import { RowActionsMenu } from '../components/RowActionsMenu'
 import {
   ManualCookingModal,
   StatusUpdateModal,
@@ -18,10 +19,10 @@ import { DataTable } from '../components/Table'
 import { useAuth } from '../hooks/useAuth'
 import { cookingApi, foodApi, membersApi } from '../services/api'
 import { formatApiError } from '../services/apiClient'
-import { addDaysIso, formatDisplayDate, formatTimestamp, todayIsoDate } from '../utils/date'
+import { addDaysIso, formatDisplayDate, formatTimestamp, memberDateLockReason, todayIsoDate } from '../utils/date'
 
 export function CookingPage() {
-  const { user, isAdmin, isMember } = useAuth()
+  const { user, isAdmin, isMember, canManageFinance } = useAuth()
   const [myOnly, setMyOnly] = useState(false)
   const [assignments, setAssignments] = useState([])
   const [completeFoodDates, setCompleteFoodDates] = useState(() => new Set())
@@ -39,6 +40,10 @@ export function CookingPage() {
   const [reassignReason, setReassignReason] = useState('')
   const [reassignBusy, setReassignBusy] = useState(false)
   const [reassignError, setReassignError] = useState('')
+  const [postponeTarget, setPostponeTarget] = useState(null)
+  const [postponeReason, setPostponeReason] = useState('')
+  const [postponeBusy, setPostponeBusy] = useState(false)
+  const [postponeError, setPostponeError] = useState('')
 
   const loadData = useCallback(async () => {
     setError('')
@@ -144,12 +149,69 @@ export function CookingPage() {
     }
   }
 
+  const openPostponeModal = (assignment) => {
+    setPostponeTarget(assignment)
+    setPostponeReason('')
+    if (assignment.assignmentDate !== todayIsoDate()) {
+      setPostponeError(
+        `Only today's cooking duty (${todayIsoDate()}) can be postponed. Selected date is ${assignment.assignmentDate}.`
+      )
+    } else {
+      setPostponeError('')
+    }
+  }
+
+  const isPostponeBlocked = Boolean(postponeTarget && postponeTarget.assignmentDate !== todayIsoDate())
+
+  const handlePostponeSubmit = async (event) => {
+    event.preventDefault()
+    if (!postponeTarget) return
+    if (postponeTarget.assignmentDate !== todayIsoDate()) {
+      setPostponeError(
+        `Only today's cooking duty (${todayIsoDate()}) can be postponed. Selected date is ${postponeTarget.assignmentDate}.`
+      )
+      return
+    }
+    setPostponeError('')
+    setPostponeBusy(true)
+    try {
+      const shifted = await cookingApi.postpone(postponeTarget.id, {
+        reason: postponeReason.trim() || undefined,
+      })
+      const count = Array.isArray(shifted) ? shifted.length : 1
+      setPostponeTarget(null)
+      setFeedback(
+        `Postponed ${postponeTarget.assignmentDate} to next day — shifted ${count} pending cooking ${
+          count === 1 ? 'duty' : 'duties'
+        } forward by 1 day.`
+      )
+      await loadData()
+    } catch (err) {
+      setPostponeError(formatApiError(err, 'Unable to postpone cooking duty'))
+    } finally {
+      setPostponeBusy(false)
+    }
+  }
+
   const canUpdateAssignment = (assignment) => {
     if (isAdmin) return true
     const isAssigned = Boolean(
       user?.memberId && assignment.cooks?.some((s) => s.member?.id === user.memberId)
     )
-    return isAssigned && assignment.status !== 'COMPLETED'
+    return (
+      isAssigned &&
+      assignment.status !== 'COMPLETED' &&
+      assignment.assignmentDate === todayIsoDate()
+    )
+  }
+
+  const getMemberLockHint = (assignment) => {
+    if (isAdmin || assignment.status !== 'PENDING') return ''
+    const isAssigned = Boolean(
+      user?.memberId && assignment.cooks?.some((s) => s.member?.id === user.memberId)
+    )
+    if (!isAssigned) return ''
+    return memberDateLockReason(assignment.assignmentDate)
   }
 
   const eligibleReplacements = reassignTarget
@@ -237,7 +299,7 @@ export function CookingPage() {
                     {r.cooks.map((slot) => (
                       <div key={slot.slotOrder} className="duty-person-row">
                         <div className="duty-person-main">
-                          <MemberAvatar name={slot.member?.fullName} tone="cooking" size={28} />
+                          <MemberAvatar name={slot.member?.fullName} src={slot.member?.profilePhoto} tone="cooking" size={28} />
                           <div>
                             <div style={{ fontWeight: 600, fontSize: 'var(--text-sm)' }}>
                               {slot.member?.fullName}
@@ -257,7 +319,7 @@ export function CookingPage() {
                     </div>
                   )}
 
-                  {(canUpdateAssignment(r) || isAdmin) && (
+                  {(canUpdateAssignment(r) || isAdmin || Boolean(getMemberLockHint(r)) || (canManageFinance && r.status === 'PENDING')) && (
                     <div className="mobile-feed-actions">
                       {canUpdateAssignment(r) &&
                         (isAdmin || completeFoodDates.has(r.assignmentDate) ? (
@@ -273,9 +335,21 @@ export function CookingPage() {
                             Fill Daily Food First
                           </Link>
                         ))}
+                      {getMemberLockHint(r) && (
+                        <span className="mobile-feed-meta">{getMemberLockHint(r)}</span>
+                      )}
                       {isAdmin && r.status === 'PENDING' && (
                         <Button variant="ghost" size="sm" onClick={() => openManualModal(r.assignmentDate)}>
                           Edit Cooks
+                        </Button>
+                      )}
+                      {canManageFinance && r.status === 'PENDING' && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => openPostponeModal(r)}
+                        >
+                          Postpone (+1 Day)
                         </Button>
                       )}
                       {isAdmin && (
@@ -348,7 +422,7 @@ export function CookingPage() {
                   <div className="stack-sm" style={{ gap: '0.35rem' }}>
                     {r.cooks.map((slot) => (
                       <div key={slot.slotOrder} className="row-wrap" style={{ gap: '0.45rem' }}>
-                        <MemberAvatar name={slot.member?.fullName} tone="cooking" size={26} />
+                        <MemberAvatar name={slot.member?.fullName} src={slot.member?.profilePhoto} tone="cooking" size={26} />
                         <Badge tone="cooking">#{slot.slotOrder}</Badge>
                         <span style={{ fontWeight: 500 }}>{slot.member?.fullName}</span>
                         <span className="mono" style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)' }}>
@@ -381,8 +455,9 @@ export function CookingPage() {
               {
                 key: 'actions',
                 header: 'Actions',
+                align: 'right',
                 render: (r) => (
-                  <div className="row-wrap">
+                  <div className="member-actions-cell">
                     {canUpdateAssignment(r) &&
                       (isAdmin || completeFoodDates.has(r.assignmentDate) ? (
                         <Button
@@ -397,15 +472,30 @@ export function CookingPage() {
                           Fill Daily Food First
                         </Link>
                       ))}
-                    {isAdmin && r.status === 'PENDING' && (
-                      <Button variant="ghost" size="sm" onClick={() => openManualModal(r.assignmentDate)}>
-                        Edit Cooks
-                      </Button>
+                    {getMemberLockHint(r) && (
+                      <span className="mobile-feed-meta">{getMemberLockHint(r)}</span>
                     )}
-                    {isAdmin && (
-                      <Button variant="ghost" size="sm" onClick={() => openReassignModal(r)}>
-                        Reassign Cook
-                      </Button>
+                    {canManageFinance && (
+                      <RowActionsMenu
+                        label={`More actions for ${r.assignmentDate}`}
+                        items={[
+                          isAdmin && r.status === 'PENDING' && {
+                            key: 'edit-cooks',
+                            label: 'Edit Cooks',
+                            onClick: () => openManualModal(r.assignmentDate),
+                          },
+                          r.status === 'PENDING' && {
+                            key: 'postpone',
+                            label: 'Postpone (+1 Day)',
+                            onClick: () => openPostponeModal(r),
+                          },
+                          isAdmin && {
+                            key: 'reassign',
+                            label: 'Reassign Cook',
+                            onClick: () => openReassignModal(r),
+                          },
+                        ]}
+                      />
                     )}
                   </div>
                 ),
@@ -488,6 +578,58 @@ export function CookingPage() {
             required
           />
         </form>
+      </Modal>
+
+      <Modal
+        open={Boolean(postponeTarget)}
+        title={
+          isPostponeBlocked
+            ? `Cannot Postpone (${postponeTarget?.assignmentDate || ''})`
+            : `Postpone Cooking (${postponeTarget?.assignmentDate || ''})`
+        }
+        onClose={() => setPostponeTarget(null)}
+        footer={
+          isPostponeBlocked ? (
+            <Button variant="secondary" onClick={() => setPostponeTarget(null)}>
+              OK
+            </Button>
+          ) : (
+            <>
+              <Button variant="secondary" onClick={() => setPostponeTarget(null)} disabled={postponeBusy}>
+                Cancel
+              </Button>
+              <Button type="submit" form="postpone-cook-form" disabled={postponeBusy}>
+                {postponeBusy ? 'Postponing...' : 'Postpone to Next Day'}
+              </Button>
+            </>
+          )
+        }
+      >
+        {isPostponeBlocked ? (
+          <div className="stack-md">
+            <Alert tone="warning">{postponeError}</Alert>
+            <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>
+              Postpone is allowed only on the scheduled day (today: <strong>{todayIsoDate()}</strong>).
+            </p>
+          </div>
+        ) : (
+          <form id="postpone-cook-form" className="stack-md" onSubmit={handlePostponeSubmit}>
+            <Alert tone="error">{postponeError}</Alert>
+            <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>
+              This moves <strong>{formatDisplayDate(postponeTarget?.assignmentDate)}</strong>&apos;s cooking team to the
+              next day and shifts all following pending cooking duties forward by 1 day in the exact same order.
+            </p>
+            <InputField
+              label="Reason (Optional)"
+              name="postponeReason"
+              value={postponeReason}
+              onChange={(e) => setPostponeReason(e.target.value)}
+              placeholder="e.g., Outside food / Hostel event"
+              hint="Recorded in audit history and sent in member notifications."
+              maxLength={250}
+            />
+          </form>
+        )}
       </Modal>
     </div>
   )

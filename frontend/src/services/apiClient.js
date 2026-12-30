@@ -64,18 +64,26 @@ export function formatApiError(err, fallback = 'Something went wrong') {
 export async function apiRequest(path, options = {}) {
   const token = getStoredToken()
   const headers = new Headers(options.headers || {})
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData
 
-  if (options.body !== undefined && !headers.has('Content-Type')) {
+  if (options.body !== undefined && !isFormData && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json')
   }
   if (token && !headers.has('Authorization')) {
     headers.set('Authorization', `Bearer ${token}`)
   }
 
+  const requestBody =
+    options.body === undefined
+      ? undefined
+      : isFormData
+        ? options.body
+        : JSON.stringify(options.body)
+
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...options,
     headers,
-    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    body: requestBody,
   })
 
   if (response.status === 204) {

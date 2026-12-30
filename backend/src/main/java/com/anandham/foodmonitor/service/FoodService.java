@@ -55,10 +55,18 @@ public class FoodService {
                 ? cookingAssignmentRepository.findByAssignmentDateBetweenOrderByAssignmentDateAsc(from, to).stream()
                         .collect(Collectors.toMap(CookingAssignment::getAssignmentDate, Function.identity(), (a, b) -> a))
                 : Map.of();
+        java.util.Set<Long> memberIds = new java.util.HashSet<>();
+        for (FoodRecord r : records) {
+            CookingAssignment cooking = r.getCookingAssignment() != null
+                    ? r.getCookingAssignment()
+                    : cookingByDate.get(r.getAssignmentDate());
+            memberIds.addAll(dtoMapper.collectFoodRecordMemberIds(r, cooking));
+        }
+        Map<Long, String> profilePhotos = dtoMapper.loadProfilePhotos(memberIds);
         return records.stream()
                 .map(r -> r.getCookingAssignment() != null
-                        ? dtoMapper.toFoodRecordDto(r)
-                        : toDtoWithKnownCooking(r, cookingByDate.get(r.getAssignmentDate())))
+                        ? dtoMapper.toFoodRecordDto(r, profilePhotos)
+                        : toDtoWithKnownCooking(r, cookingByDate.get(r.getAssignmentDate()), profilePhotos))
                 .toList();
     }
 
@@ -66,12 +74,22 @@ public class FoodService {
             LocalDate date,
             FoodRecord existingRecord,
             CookingAssignment existingCooking) {
+        Map<Long, String> profilePhotos = dtoMapper.loadProfilePhotos(
+                dtoMapper.collectFoodRecordMemberIds(existingRecord, existingCooking));
+        return buildRecordDtoForDate(date, existingRecord, existingCooking, profilePhotos);
+    }
+
+    public FoodRecordDto buildRecordDtoForDate(
+            LocalDate date,
+            FoodRecord existingRecord,
+            CookingAssignment existingCooking,
+            Map<Long, String> profilePhotos) {
         if (existingRecord != null) {
             return existingRecord.getCookingAssignment() != null
-                    ? dtoMapper.toFoodRecordDto(existingRecord)
-                    : toDtoWithKnownCooking(existingRecord, existingCooking);
+                    ? dtoMapper.toFoodRecordDto(existingRecord, profilePhotos)
+                    : toDtoWithKnownCooking(existingRecord, existingCooking, profilePhotos);
         }
-        return toEmptyDtoWithCooking(date, existingCooking);
+        return toEmptyDtoWithCooking(date, existingCooking, profilePhotos);
     }
 
     @Transactional
@@ -132,30 +150,44 @@ public class FoodService {
         }
         CookingAssignment cooking = cookingAssignmentRepository.findByAssignmentDate(record.getAssignmentDate())
                 .orElse(null);
-        return toDtoWithKnownCooking(record, cooking);
+        Map<Long, String> profilePhotos = dtoMapper.loadProfilePhotos(
+                dtoMapper.collectFoodRecordMemberIds(record, cooking));
+        return toDtoWithKnownCooking(record, cooking, profilePhotos);
     }
 
-    private FoodRecordDto toDtoWithKnownCooking(FoodRecord record, CookingAssignment cooking) {
+    private FoodRecordDto toDtoWithKnownCooking(
+            FoodRecord record,
+            CookingAssignment cooking,
+            Map<Long, String> profilePhotos) {
         return new FoodRecordDto(
                 record.getId(),
                 record.getAssignmentDate(),
                 cooking != null ? cooking.getId() : null,
                 record.getMealInfo(),
                 record.getNotes(),
-                dtoMapper.toMemberSummary(record.getLastUpdatedByMember()),
+                dtoMapper.toMemberSummary(record.getLastUpdatedByMember(), profilePhotos),
                 record.getUpdatedAt(),
                 cooking == null
                         ? List.of()
-                        : cooking.getMembers().stream().map(s -> dtoMapper.toMemberSummary(s.getMember())).toList(),
-                record.getItems().stream().map(dtoMapper::toFoodItemDto).toList());
+                        : cooking.getMembers().stream()
+                                .map(s -> dtoMapper.toMemberSummary(s.getMember(), profilePhotos))
+                                .toList(),
+                record.getItems().stream()
+                        .map(item -> dtoMapper.toFoodItemDto(item, profilePhotos))
+                        .toList());
     }
 
     private FoodRecordDto buildEmptyRecordForDate(LocalDate date) {
         CookingAssignment cooking = cookingAssignmentRepository.findByAssignmentDate(date).orElse(null);
-        return toEmptyDtoWithCooking(date, cooking);
+        Map<Long, String> profilePhotos = dtoMapper.loadProfilePhotos(
+                dtoMapper.collectFoodRecordMemberIds(null, cooking));
+        return toEmptyDtoWithCooking(date, cooking, profilePhotos);
     }
 
-    private FoodRecordDto toEmptyDtoWithCooking(LocalDate date, CookingAssignment cooking) {
+    private FoodRecordDto toEmptyDtoWithCooking(
+            LocalDate date,
+            CookingAssignment cooking,
+            Map<Long, String> profilePhotos) {
         return new FoodRecordDto(
                 null,
                 date,
@@ -166,7 +198,9 @@ public class FoodService {
                 null,
                 cooking == null
                         ? List.of()
-                        : cooking.getMembers().stream().map(s -> dtoMapper.toMemberSummary(s.getMember())).toList(),
+                        : cooking.getMembers().stream()
+                                .map(s -> dtoMapper.toMemberSummary(s.getMember(), profilePhotos))
+                                .toList(),
                 List.of());
     }
 }

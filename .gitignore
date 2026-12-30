@@ -27,3 +27,8 @@ frontend/dist-ssr/
 # Backend build & dependencies
 backend/target/
 backend/.mvn/wrapper/maven-wrapper.jar
+
+# Local Python OCR service
+ocr-service/.venv/
+**/__pycache__/
+*.pyc

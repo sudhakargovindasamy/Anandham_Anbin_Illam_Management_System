@@ -10,9 +10,15 @@ import { InputField, SelectField } from '../components/FormFields'
 import { LoadingSpinner } from '../components/LoadingSpinner'
 import { DataTable } from '../components/Table'
 import { useAuth } from '../hooks/useAuth'
-import { notificationsApi, signupRequestsApi } from '../services/api'
+import { notificationsApi, pushApi, signupRequestsApi } from '../services/api'
 import { formatApiError } from '../services/apiClient'
 import { addDaysIso, formatDisplayDate, formatTimestamp, todayIsoDate } from '../utils/date'
+import {
+  getActivePushSubscription,
+  isPushSupported,
+  subscribeToPhonePush,
+  unsubscribeFromPhonePush,
+} from '../utils/push'
 
 function deliveryBadge(status) {
   switch (status) {
@@ -40,6 +46,25 @@ export function NotificationsPage() {
   const [dispatching, setDispatching] = useState(false)
   const [error, setError] = useState('')
   const [feedback, setFeedback] = useState('')
+  const [pushSupported] = useState(() => isPushSupported())
+  const [pushConfigured, setPushConfigured] = useState(false)
+  const [pushSubscribed, setPushSubscribed] = useState(false)
+  const [pushDeviceCount, setPushDeviceCount] = useState(0)
+  const [pushBusy, setPushBusy] = useState(false)
+
+  const loadPushState = useCallback(async () => {
+    try {
+      const [status, activeSub] = await Promise.all([
+        pushApi.status().catch(() => ({ configured: false, deviceCount: 0 })),
+        getActivePushSubscription().catch(() => null),
+      ])
+      setPushConfigured(Boolean(status?.configured))
+      setPushDeviceCount(Number(status?.deviceCount || 0))
+      setPushSubscribed(Boolean(activeSub))
+    } catch {
+      // Ignore silent push status errors
+    }
+  }, [])
 
   const loadNotifications = useCallback(async () => {
     setLoading(true)
@@ -72,6 +97,60 @@ export function NotificationsPage() {
   useEffect(() => {
     loadNotifications()
   }, [loadNotifications])
+
+  useEffect(() => {
+    loadPushState()
+  }, [loadPushState])
+
+  const handleEnablePush = async () => {
+    setPushBusy(true)
+    setError('')
+    setFeedback('')
+    try {
+      const res = await subscribeToPhonePush()
+      setPushSubscribed(true)
+      setPushDeviceCount(Number(res?.deviceCount || 1))
+      setFeedback('Phone push alerts enabled! Notifications will show with the Anbin Illam logo.')
+    } catch (err) {
+      setError(formatApiError(err, 'Unable to enable phone push alerts'))
+    } finally {
+      setPushBusy(false)
+    }
+  }
+
+  const handleDisablePush = async () => {
+    setPushBusy(true)
+    setError('')
+    setFeedback('')
+    try {
+      const res = await unsubscribeFromPhonePush()
+      setPushSubscribed(false)
+      setPushDeviceCount(Number(res?.deviceCount || 0))
+      setFeedback('Phone push alerts disabled on this device.')
+    } catch (err) {
+      setError(formatApiError(err, 'Unable to disable phone push alerts'))
+    } finally {
+      setPushBusy(false)
+    }
+  }
+
+  const handleTestPush = async () => {
+    setPushBusy(true)
+    setError('')
+    setFeedback('')
+    try {
+      const res = await pushApi.test()
+      if ((res?.sentCount || 0) > 0) {
+        setFeedback(res.message || 'Test alert sent!')
+      } else {
+        setError(res?.message || 'No subscribed device received the test alert.')
+      }
+    } catch (err) {
+      setError(formatApiError(err, 'Unable to send test push notification'))
+    } finally {
+      setPushBusy(false)
+    }
+  }
 
   const handleMarkRead = async (id) => {
     setError('')
@@ -129,6 +208,70 @@ export function NotificationsPage() {
       <Alert tone="success" onDismiss={() => setFeedback('')}>
         {feedback}
       </Alert>
+
+      <Card
+        title="Phone Push Notifications"
+        subtitle="Receive duty assignments, postpones, and reminders directly on your home screen with the Anbin Illam logo."
+        icon="bell"
+        actions={
+          pushSubscribed ? (
+            <Badge tone="success">Enabled on this device</Badge>
+          ) : !pushSupported ? (
+            <Badge tone="neutral">Not Supported</Badge>
+          ) : (
+            <Badge tone="warning">Not Enabled</Badge>
+          )
+        }
+      >
+        <div className="stack-sm">
+          <div className="row-wrap" style={{ gap: '0.6rem', alignItems: 'center' }}>
+            {!pushSubscribed ? (
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={pushBusy || !pushSupported || !pushConfigured}
+                onClick={handleEnablePush}
+              >
+                {pushBusy ? 'Enabling...' : 'Enable Phone Alerts'}
+              </Button>
+            ) : (
+              <>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={pushBusy}
+                  onClick={handleTestPush}
+                >
+                  {pushBusy ? 'Sending...' : 'Send Test Alert'}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={pushBusy}
+                  onClick={handleDisablePush}
+                >
+                  Disable on This Device
+                </Button>
+              </>
+            )}
+            {pushDeviceCount > 0 && (
+              <span className="field-hint">
+                {pushDeviceCount} subscribed device{pushDeviceCount === 1 ? '' : 's'}
+              </span>
+            )}
+          </div>
+          {!pushConfigured && (
+            <div className="field-hint">
+              Server VAPID push keys are not configured yet.
+            </div>
+          )}
+          <div className="field-hint">
+            Android Chrome works directly or when installed to Home Screen. On iPhone (iOS 16.4+), tap{' '}
+            <strong>Share → Add to Home Screen</strong> first, open from the app icon, then tap{' '}
+            <strong>Enable Phone Alerts</strong>. Requires HTTPS on mobile networks.
+          </div>
+        </div>
+      </Card>
 
       {user?.memberId && (
         <Card title="My In-App Notifications" icon="bell">

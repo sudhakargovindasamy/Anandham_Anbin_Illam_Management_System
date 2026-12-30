@@ -1,4 +1,4 @@
-const ASSET_CACHE = 'anbin-illam-assets-v1'
+const ASSET_CACHE = 'anbin-illam-assets-v2'
 
 self.addEventListener('install', () => {
   self.skipWaiting()
@@ -40,5 +40,61 @@ self.addEventListener('fetch', (event) => {
 
   event.respondWith(
     fetch(event.request).catch(() => caches.match(event.request))
+  )
+})
+
+self.addEventListener('push', (event) => {
+  let payload = {
+    title: 'Anbin Illam',
+    body: 'You have a new hostel notification.',
+    url: '/notifications',
+    tag: 'anbin-illam-alert',
+  }
+
+  if (event.data) {
+    try {
+      const parsed = event.data.json()
+      payload = {
+        title: parsed.title || payload.title,
+        body: parsed.body || payload.body,
+        url: parsed.url || payload.url,
+        tag: parsed.tag || payload.tag,
+      }
+    } catch {
+      const text = event.data.text()
+      if (text) payload.body = text
+    }
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: '/icons/icon-192.png',
+      badge: '/icons/badge-96.png',
+      tag: payload.tag,
+      renotify: true,
+      vibrate: [160, 80, 160],
+      data: { url: payload.url },
+    })
+  )
+})
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  const targetUrl = new URL(event.notification?.data?.url || '/notifications', self.location.origin).href
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+      for (const client of windowClients) {
+        if (client.url.startsWith(self.location.origin) && 'focus' in client) {
+          client.navigate(targetUrl).catch(() => {})
+          return client.focus()
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl)
+      }
+      return undefined
+    })
   )
 })

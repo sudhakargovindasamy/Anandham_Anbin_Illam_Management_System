@@ -3,14 +3,19 @@ package com.anandham.foodmonitor.controller;
 import com.anandham.foodmonitor.dto.BillAnalyticsDto;
 import com.anandham.foodmonitor.dto.BillRecordDto;
 import com.anandham.foodmonitor.dto.CreateBillRequest;
+import com.anandham.foodmonitor.dto.OcrHealthDto;
+import com.anandham.foodmonitor.dto.OcrScanResultDto;
 import com.anandham.foodmonitor.dto.ReviewBillRequest;
 import com.anandham.foodmonitor.dto.StorageStatusDto;
 import com.anandham.foodmonitor.entity.BillCategory;
+import com.anandham.foodmonitor.entity.BillCustomCategory;
 import com.anandham.foodmonitor.entity.BillShop;
 import com.anandham.foodmonitor.entity.BillStatus;
 import com.anandham.foodmonitor.exception.BadRequestException;
+import com.anandham.foodmonitor.repository.BillCustomCategoryRepository;
 import com.anandham.foodmonitor.repository.BillShopRepository;
 import com.anandham.foodmonitor.service.BillService;
+import com.anandham.foodmonitor.service.OcrClientService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -18,6 +23,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -28,7 +34,9 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/api/bills")
@@ -37,10 +45,32 @@ public class BillController {
 
     private final BillService billService;
     private final BillShopRepository billShopRepository;
+    private final BillCustomCategoryRepository billCustomCategoryRepository;
+    private final OcrClientService ocrClientService;
 
-    public BillController(BillService billService, BillShopRepository billShopRepository) {
+    public BillController(
+            BillService billService,
+            BillShopRepository billShopRepository,
+            BillCustomCategoryRepository billCustomCategoryRepository,
+            OcrClientService ocrClientService) {
         this.billService = billService;
         this.billShopRepository = billShopRepository;
+        this.billCustomCategoryRepository = billCustomCategoryRepository;
+        this.ocrClientService = ocrClientService;
+    }
+
+    @GetMapping("/ocr/health")
+    @Operation(summary = "Check health of the local Python OCR microservice")
+    public ResponseEntity<OcrHealthDto> getOcrHealth() {
+        return ResponseEntity.ok(ocrClientService.checkHealth());
+    }
+
+    @PostMapping(value = "/ocr/scan", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Scan a receipt image using the local Python OCR microservice (no auto-save)")
+    public ResponseEntity<OcrScanResultDto> scanReceipt(
+            @RequestPart("file") MultipartFile file,
+            @RequestParam(defaultValue = "auto") String mode) {
+        return ResponseEntity.ok(ocrClientService.scanReceipt(file, mode));
     }
 
     @PostMapping
@@ -56,8 +86,8 @@ public class BillController {
     }
 
     @GetMapping
-    @PreAuthorize("hasRole('ADMIN')")
-    @Operation(summary = "List and filter all bills (ADMIN only)")
+    @PreAuthorize("@currentUserService.canManageFinance()")
+    @Operation(summary = "List and filter all bills (ADMIN or Finance Manager)")
     public ResponseEntity<List<BillRecordDto>> listBills(
             @RequestParam(required = false) String month,
             @RequestParam(required = false) BillCategory category,
@@ -66,8 +96,8 @@ public class BillController {
     }
 
     @PatchMapping("/{id}/review")
-    @PreAuthorize("hasRole('ADMIN')")
-    @Operation(summary = "Verify or reject an uploaded bill (ADMIN only)")
+    @PreAuthorize("@currentUserService.canManageFinance()")
+    @Operation(summary = "Verify or reject an uploaded bill (ADMIN or Finance Manager)")
     public ResponseEntity<BillRecordDto> reviewBill(
             @PathVariable Long id,
             @Valid @RequestBody ReviewBillRequest request) {
@@ -75,8 +105,8 @@ public class BillController {
     }
 
     @GetMapping("/analytics")
-    @PreAuthorize("hasRole('ADMIN')")
-    @Operation(summary = "Get monthly, daily, and category expense analytics (ADMIN only)")
+    @PreAuthorize("@currentUserService.canManageFinance()")
+    @Operation(summary = "Get monthly, daily, and category expense analytics (ADMIN or Finance Manager)")
     public ResponseEntity<BillAnalyticsDto> getAnalytics(
             @RequestParam(required = false) String month) {
         return ResponseEntity.ok(billService.getAnalytics(month));
@@ -115,8 +145,8 @@ public class BillController {
     }
 
     @PostMapping("/shops")
-    @PreAuthorize("hasRole('ADMIN')")
-    @Operation(summary = "Register a new shop name for billing dropdown (ADMIN only)")
+    @PreAuthorize("@currentUserService.canManageFinance()")
+    @Operation(summary = "Register a new shop name for billing dropdown (ADMIN or Finance Manager)")
     public ResponseEntity<BillShop> addShop(@RequestBody Map<String, String> body) {
         String name = body != null ? String.valueOf(body.getOrDefault("name", "")).trim() : "";
         if (name.isEmpty() || name.length() > 160) {
@@ -131,11 +161,43 @@ public class BillController {
     }
 
     @DeleteMapping("/shops/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
-    @Operation(summary = "Delete a registered billing shop (ADMIN only)")
+    @PreAuthorize("@currentUserService.canManageFinance()")
+    @Operation(summary = "Delete a registered billing shop (ADMIN or Finance Manager)")
     public ResponseEntity<Void> deleteShop(@PathVariable Long id) {
         if (billShopRepository.existsById(id)) {
             billShopRepository.deleteById(id);
+        }
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/categories")
+    @Operation(summary = "List admin-registered custom billing categories")
+    public ResponseEntity<List<BillCustomCategory>> listCustomCategories() {
+        return ResponseEntity.ok(billCustomCategoryRepository.findAllByOrderByNameAsc());
+    }
+
+    @PostMapping("/categories")
+    @PreAuthorize("@currentUserService.canManageFinance()")
+    @Operation(summary = "Register a new custom category for billing dropdown (ADMIN or Finance Manager)")
+    public ResponseEntity<BillCustomCategory> addCustomCategory(@RequestBody Map<String, String> body) {
+        String name = body != null ? String.valueOf(body.getOrDefault("name", "")).trim() : "";
+        if (name.isEmpty() || name.length() > 120) {
+            throw new BadRequestException("Category name must be between 1 and 120 characters");
+        }
+        if (billCustomCategoryRepository.existsByNameIgnoreCase(name)) {
+            throw new BadRequestException("Category '" + name + "' is already registered");
+        }
+        BillCustomCategory category = new BillCustomCategory();
+        category.setName(name);
+        return ResponseEntity.status(HttpStatus.CREATED).body(billCustomCategoryRepository.save(category));
+    }
+
+    @DeleteMapping("/categories/{id}")
+    @PreAuthorize("@currentUserService.canManageFinance()")
+    @Operation(summary = "Delete a registered custom billing category (ADMIN or Finance Manager)")
+    public ResponseEntity<Void> deleteCustomCategory(@PathVariable Long id) {
+        if (billCustomCategoryRepository.existsById(id)) {
+            billCustomCategoryRepository.deleteById(id);
         }
         return ResponseEntity.noContent().build();
     }

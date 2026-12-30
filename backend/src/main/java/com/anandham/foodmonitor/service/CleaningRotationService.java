@@ -5,6 +5,7 @@ import com.anandham.foodmonitor.dto.CleaningAssignmentDto;
 import com.anandham.foodmonitor.dto.CleaningSchedulePreviewDto;
 import com.anandham.foodmonitor.dto.CleaningStartOption;
 import com.anandham.foodmonitor.dto.GenerateScheduleRequest;
+import com.anandham.foodmonitor.dto.PostponeAssignmentRequest;
 import com.anandham.foodmonitor.dto.ReassignCleanerRequest;
 import com.anandham.foodmonitor.dto.RemoveCleaningAssignmentRequest;
 import com.anandham.foodmonitor.dto.ScheduleGenerationResponse;
@@ -27,6 +28,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -144,6 +146,16 @@ public class CleaningRotationService {
                 futurePendingFromTomorrow);
     }
 
+    private List<Member> getActiveMembersAlphabetically() {
+        List<Member> members = new ArrayList<>(
+                memberRepository.findByStatusOrderByRegistrationDateAscIdAsc(MemberStatus.ACTIVE));
+        members.sort(Comparator.comparing(
+                        (Member m) -> m.getFullName() == null ? "" : m.getFullName().trim(),
+                        String.CASE_INSENSITIVE_ORDER)
+                .thenComparing(Member::getId));
+        return members;
+    }
+
     private void acquireCleaningScheduleLock() {
         advisoryLockService.acquireTransactionLock(CLEANING_LOCK_KEY);
         rotationStateRepository.findByAssignmentTypeForUpdate(AssignmentType.CLEANING);
@@ -155,7 +167,7 @@ public class CleaningRotationService {
         acquireCleaningScheduleLock();
 
         User currentUser = currentUserService.requireCurrentUser();
-        List<Member> activeMembers = memberRepository.findByStatusOrderByRegistrationDateAscIdAsc(MemberStatus.ACTIVE);
+        List<Member> activeMembers = getActiveMembersAlphabetically();
         if (activeMembers.isEmpty()) {
             throw new BusinessConflictException("At least 1 active member is required to generate cleaning assignments");
         }
@@ -214,7 +226,7 @@ public class CleaningRotationService {
         acquireCleaningScheduleLock();
 
         User currentUser = currentUserService.requireCurrentUser();
-        List<Member> activeMembers = memberRepository.findByStatusOrderByRegistrationDateAscIdAsc(MemberStatus.ACTIVE);
+        List<Member> activeMembers = getActiveMembersAlphabetically();
         if (activeMembers.isEmpty()) {
             throw new BusinessConflictException("At least 1 active member is required to generate cleaning assignments");
         }
@@ -242,7 +254,7 @@ public class CleaningRotationService {
             return;
         }
 
-        List<Member> activeMembers = memberRepository.findByStatusOrderByRegistrationDateAscIdAsc(MemberStatus.ACTIVE);
+        List<Member> activeMembers = getActiveMembersAlphabetically();
         LocalDate today = LocalDate.now();
         LocalDate latestDate = cleaningAssignmentRepository.findMaxActiveAssignmentDate()
                 .orElse(today.minusDays(1));
@@ -372,7 +384,7 @@ public class CleaningRotationService {
                 "REMOVED",
                 counterpartRef == null);
 
-        List<Member> activeMembers = memberRepository.findByStatusOrderByRegistrationDateAscIdAsc(MemberStatus.ACTIVE);
+        List<Member> activeMembers = getActiveMembersAlphabetically();
         long replacementCycle = rotationCycleService.recordCleaningReplacement(activeMembers, replacementMember);
 
         CleaningAssignment replacement = new CleaningAssignment();
@@ -495,6 +507,13 @@ public class CleaningRotationService {
             latestRemovalByDate.put(date, removed);
         }
 
+        Set<Long> memberIds = assignments.stream()
+                .map(CleaningAssignment::getMember)
+                .filter(java.util.Objects::nonNull)
+                .map(Member::getId)
+                .collect(Collectors.toSet());
+        Map<Long, String> profilePhotos = dtoMapper.loadProfilePhotos(memberIds);
+
         List<CleaningAssignmentDto> dtos = new ArrayList<>(assignments.size());
         for (CleaningAssignment row : assignments) {
             String summary = null;
@@ -517,7 +536,7 @@ public class CleaningRotationService {
                     && (row.getNotes().startsWith("Replaced ") || row.getNotes().startsWith("Swapped with "))) {
                 summary = row.getNotes();
             }
-            dtos.add(dtoMapper.toCleaningDto(row, summary));
+            dtos.add(dtoMapper.toCleaningDto(row, summary, profilePhotos));
         }
         return dtos;
     }
@@ -633,7 +652,7 @@ public class CleaningRotationService {
 
             rotationCycleService.releaseCleaningCycleSlot(previousMember, previousCycle);
             rotationCycleService.releaseCleaningCycleSlot(newMember, counterpartCycle);
-            List<Member> activeMembers = memberRepository.findByStatusOrderByRegistrationDateAscIdAsc(MemberStatus.ACTIVE);
+            List<Member> activeMembers = getActiveMembersAlphabetically();
             long primaryNewCycle = rotationCycleService.recordCleaningReplacement(activeMembers, newMember);
             long counterpartNewCycle = rotationCycleService.recordCleaningReplacement(activeMembers, previousMember);
             saved.setRotationCycle(primaryNewCycle);
@@ -705,7 +724,7 @@ public class CleaningRotationService {
         cleaningAssignmentRepository.flush();
 
         rotationCycleService.releaseCleaningCycleSlot(previousMember, previousCycle);
-        List<Member> activeMembers = memberRepository.findByStatusOrderByRegistrationDateAscIdAsc(MemberStatus.ACTIVE);
+        List<Member> activeMembers = getActiveMembersAlphabetically();
         long newCycle = rotationCycleService.recordCleaningReplacement(activeMembers, newMember);
         saved.setRotationCycle(newCycle);
         saved = cleaningAssignmentRepository.save(saved);
@@ -742,6 +761,106 @@ public class CleaningRotationService {
     }
 
     @Transactional
+    public List<CleaningAssignmentDto> postponeAndShiftSchedule(
+            Long assignmentId,
+            PostponeAssignmentRequest request) {
+        acquireCleaningScheduleLock();
+        User currentUser = currentUserService.requireCurrentUser();
+
+        CleaningAssignment target = cleaningAssignmentRepository.findByIdForUpdate(assignmentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Cleaning assignment not found"));
+        if (target.getStatus() == AssignmentStatus.REMOVED) {
+            throw new BusinessConflictException("Cannot postpone a removed cleaning assignment");
+        }
+        if (target.getStatus() != AssignmentStatus.PENDING) {
+            throw new BusinessConflictException("Only PENDING cleaning duties can be postponed");
+        }
+
+        LocalDate originalDate = target.getAssignmentDate();
+        LocalDate today = LocalDate.now();
+        if (!originalDate.isEqual(today)) {
+            throw new BusinessConflictException(
+                    "Only today's cleaning duty (" + today + ") can be postponed. Selected date is "
+                            + originalDate + ".");
+        }
+        String reason = (request != null && request.reason() != null && !request.reason().isBlank())
+                ? request.reason().trim()
+                : "Postponed to next day";
+
+        List<CleaningAssignment> toShift = cleaningAssignmentRepository
+                .findByAssignmentDateGreaterThanEqualAndStatusOrderByAssignmentDateAsc(
+                        originalDate, AssignmentStatus.PENDING);
+        Set<LocalDate> occupiedCompletedDates = cleaningAssignmentRepository
+                .findByAssignmentDateGreaterThanEqualAndStatusOrderByAssignmentDateAsc(
+                        originalDate.plusDays(1), AssignmentStatus.COMPLETED)
+                .stream()
+                .map(CleaningAssignment::getAssignmentDate)
+                .collect(Collectors.toSet());
+
+        List<LocalDate> newDates = new ArrayList<>(toShift.size());
+        LocalDate nextCursor = originalDate.plusDays(1);
+        for (CleaningAssignment row : toShift) {
+            LocalDate desired = row.getAssignmentDate().plusDays(1);
+            if (desired.isBefore(nextCursor)) {
+                desired = nextCursor;
+            }
+            while (occupiedCompletedDates.contains(desired)) {
+                desired = desired.plusDays(1);
+            }
+            newDates.add(desired);
+            nextCursor = desired.plusDays(1);
+        }
+
+        // Pass 1: move to far-future temporary dates to prevent active unique-date collisions
+        LocalDate tempBase = LocalDate.of(2199, 1, 1);
+        for (int i = 0; i < toShift.size(); i++) {
+            toShift.get(i).setAssignmentDate(tempBase.plusDays(i));
+        }
+        cleaningAssignmentRepository.saveAllAndFlush(toShift);
+
+        // Pass 2: assign final shifted dates preserving exact rotation order
+        for (int i = 0; i < toShift.size(); i++) {
+            CleaningAssignment row = toShift.get(i);
+            row.setAssignmentDate(newDates.get(i));
+            if (row.getId().equals(target.getId())) {
+                String noteText = "Postponed from " + originalDate + ": " + reason;
+                String existingNote = row.getNotes();
+                row.setNotes(existingNote == null || existingNote.isBlank()
+                        ? noteText
+                        : existingNote + " | " + noteText);
+            }
+        }
+        List<CleaningAssignment> saved = cleaningAssignmentRepository.saveAllAndFlush(toShift);
+
+        for (int i = 0; i < saved.size(); i++) {
+            CleaningAssignment row = saved.get(i);
+            LocalDate newDate = newDates.get(i);
+            boolean isPrimary = row.getId().equals(target.getId());
+            String detail = isPrimary
+                    ? "Postponed from " + originalDate + " to " + newDate + " by admin '"
+                            + currentUser.getUsername() + "'. Reason: " + reason
+                    : "Shifted forward to " + newDate + " due to postponement on " + originalDate
+                            + " (by admin '" + currentUser.getUsername() + "'). Reason: " + reason;
+            historyService.record(
+                    AssignmentType.CLEANING,
+                    newDate,
+                    row.getMember(),
+                    isPrimary ? "POSTPONED" : "SHIFTED",
+                    currentUser,
+                    detail);
+            notificationService.notifyAssignmentChanged(
+                    row.getMember(),
+                    "Cleaning",
+                    newDate,
+                    isPrimary
+                            ? "Your cleaning duty on " + originalDate + " was postponed to " + newDate + " (" + reason + ")."
+                            : "Your cleaning duty was shifted to " + newDate + " because " + originalDate + " was postponed.");
+        }
+
+        return toCleaningDtosWithReplacementInfo(cleaningAssignmentRepository, dtoMapper, saved);
+    }
+
+    @Transactional
     public CleaningAssignmentDto updateStatus(Long assignmentId, UpdateAssignmentStatusRequest request) {
         if (request.status() == AssignmentStatus.COMPLETED) {
             acquireCleaningScheduleLock();
@@ -773,6 +892,18 @@ public class CleaningRotationService {
             }
             if (previousStatus == AssignmentStatus.COMPLETED && requestedStatus == AssignmentStatus.COMPLETED) {
                 throw new BusinessConflictException("This cleaning assignment is already marked completed");
+            }
+            LocalDate today = LocalDate.now();
+            if (requestedStatus == AssignmentStatus.COMPLETED && !assignment.getAssignmentDate().isEqual(today)) {
+                if (assignment.getAssignmentDate().isAfter(today)) {
+                    throw new BusinessConflictException(
+                            "You can only mark cleaning duty completed on its scheduled date ("
+                                    + assignment.getAssignmentDate() + ").");
+                }
+                throw new BusinessConflictException(
+                        "This cleaning duty is past its scheduled date ("
+                                + assignment.getAssignmentDate()
+                                + "). Only an admin can mark it completed.");
             }
         }
 
@@ -848,7 +979,7 @@ public class CleaningRotationService {
             return;
         }
 
-        List<Member> activeMembers = memberRepository.findByStatusOrderByRegistrationDateAscIdAsc(MemberStatus.ACTIVE);
+        List<Member> activeMembers = getActiveMembersAlphabetically();
         if (activeMembers.isEmpty()) {
             return;
         }
@@ -858,6 +989,8 @@ public class CleaningRotationService {
                 .orElse(completedAssignment.getAssignmentDate());
         LocalDate nextStartDate = latestDate.plusDays(1).isBefore(today) ? today : latestDate.plusDays(1);
         LocalDate nextEndDate = nextStartDate.plusDays(activeMembers.size() - 1L);
+
+        rotationCycleService.startFreshCycle(AssignmentType.CLEANING);
 
         generateForRangeInternal(
                 nextStartDate,

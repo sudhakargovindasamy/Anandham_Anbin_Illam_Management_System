@@ -10,6 +10,7 @@ import com.anandham.foodmonitor.service.MemberService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -83,5 +84,14 @@ public class MemberController {
             @PathVariable Long id,
             @Valid @RequestBody UpdateMemberCredentialsRequest request) {
         return ResponseEntity.ok(memberService.updateMemberCredentials(id, request));
+    }
+
+    @PatchMapping("/{id}/finance-manager")
+    @Operation(summary = "Assign or revoke Billing & Expense manager access (strictly one active member at a time)")
+    public ResponseEntity<MemberDto> setFinanceManager(
+            @PathVariable Long id,
+            @RequestBody Map<String, Boolean> body) {
+        boolean enabled = body != null && Boolean.TRUE.equals(body.get("enabled"));
+        return ResponseEntity.ok(memberService.setFinanceManager(id, enabled));
     }
 }

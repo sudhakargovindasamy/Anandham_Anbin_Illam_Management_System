@@ -186,9 +186,51 @@ public class MemberService {
         }
 
         User linked = userRepository.findByMemberId(member.getId()).orElse(null);
-        if (linked != null && linked.isEnabled()) {
-            linked.setEnabled(false);
-            userRepository.save(linked);
+        if (linked != null) {
+            boolean changed = false;
+            if (linked.isEnabled()) {
+                linked.setEnabled(false);
+                changed = true;
+            }
+            if (linked.isFinanceManager()) {
+                linked.setFinanceManager(false);
+                changed = true;
+            }
+            if (changed) {
+                userRepository.save(linked);
+            }
+        }
+        return dtoMapper.toMemberDto(member, linked);
+    }
+
+    @Transactional
+    public MemberDto setFinanceManager(Long id, boolean enabled) {
+        Member member = findOrThrow(id);
+        User linked = userRepository.findByMemberId(member.getId()).orElse(null);
+        if (enabled) {
+            if (member.getStatus() != MemberStatus.ACTIVE) {
+                throw new BusinessConflictException("Only an active member can be assigned Billing & Expense access");
+            }
+            if (linked == null || linked.getRole().getName() != RoleName.MEMBER) {
+                throw new BusinessConflictException(
+                        "Create a login account for " + member.getFullName() + " before assigning Billing & Expense access");
+            }
+            // Clear any previous finance manager first so strictly ONE member holds this access at a time
+            List<User> previousHolders = userRepository.findByFinanceManagerTrue();
+            for (User prev : previousHolders) {
+                if (!prev.getId().equals(linked.getId())) {
+                    prev.setFinanceManager(false);
+                    userRepository.save(prev);
+                }
+            }
+            if (!previousHolders.isEmpty()) {
+                userRepository.flush();
+            }
+            linked.setFinanceManager(true);
+            linked = userRepository.save(linked);
+        } else if (linked != null && linked.isFinanceManager()) {
+            linked.setFinanceManager(false);
+            linked = userRepository.save(linked);
         }
         return dtoMapper.toMemberDto(member, linked);
     }

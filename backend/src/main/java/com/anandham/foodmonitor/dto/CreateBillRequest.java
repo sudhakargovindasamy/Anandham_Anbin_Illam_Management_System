@@ -1,6 +1,7 @@
 package com.anandham.foodmonitor.dto;
 
 import com.anandham.foodmonitor.entity.BillCategory;
+import com.anandham.foodmonitor.entity.ExpensePaymentSource;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
@@ -28,5 +29,6 @@ public record CreateBillRequest(
         @Size(max = 20000, message = "OCR raw text must be at most 20000 characters")
         String ocrRawText,
         @Size(max = 600000, message = "Receipt image is too large (max ~400 KB after compression)")
-        String receiptImage) {
+        String receiptImage,
+        ExpensePaymentSource paymentSource) {
 }
