@@ -55,8 +55,8 @@ public class OcrClientService {
         scanFactory.setReadTimeout(Duration.ofSeconds(Math.max(5, readTimeoutSeconds)));
 
         SimpleClientHttpRequestFactory healthFactory = new SimpleClientHttpRequestFactory();
-        healthFactory.setConnectTimeout(Duration.ofSeconds(2));
-        healthFactory.setReadTimeout(Duration.ofSeconds(3));
+        healthFactory.setConnectTimeout(Duration.ofSeconds(4));
+        healthFactory.setReadTimeout(Duration.ofSeconds(10));
 
         this.restClient = RestClient.builder()
                 .baseUrl(this.serviceUrl)
@@ -89,7 +89,8 @@ public class OcrClientService {
                     true);
         } catch (Exception ex) {
             log.debug("OCR service health check failed ({}): {}", serviceUrl, ex.getMessage());
-            return new OcrHealthDto("DOWN", "anbin-illam-ocr", null, false, List.of(), true);
+            String status = ex.getCause() instanceof SocketTimeoutException ? "SLEEPING" : "DOWN";
+            return new OcrHealthDto(status, "anbin-illam-ocr", null, false, List.of(), true);
         }
     }
 

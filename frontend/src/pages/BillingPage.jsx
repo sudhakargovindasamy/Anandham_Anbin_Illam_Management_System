@@ -217,7 +217,7 @@ export function BillingPage() {
       setReceiptFile(file)
       setReceiptImage(compressed)
       setReceiptSizeKb(sizeKb)
-      setFeedback(`Receipt photo compressed to ${sizeKb} KB. Click "Scan Receipt (Local OCR)" to auto-fill or enter details manually.`)
+      setFeedback(`Receipt photo compressed to ${sizeKb} KB. Click "Scan Receipt (OCR)" to auto-fill or enter details manually.`)
     } catch (err) {
       setError(formatApiError(err, 'Unable to process receipt image'))
     } finally {
@@ -688,7 +688,7 @@ export function BillingPage() {
                     disabled={compressingImage || ocrScanning || submitting}
                     onClick={handleScanReceipt}
                   >
-                    {ocrScanning ? 'Scanning OCR...' : 'Scan Receipt (Local OCR)'}
+                    {ocrScanning ? 'Scanning OCR...' : 'Scan Receipt (OCR)'}
                   </Button>
                 </>
               )}
@@ -704,8 +704,20 @@ export function BillingPage() {
                 </Button>
               )}
               {ocrHealth && (
-                <Badge tone={ocrHealth.status === 'UP' ? 'success' : 'neutral'}>
-                  {ocrHealth.status === 'UP' ? 'Local OCR Online' : 'Local OCR Offline'}
+                <Badge
+                  tone={
+                    ocrHealth.status === 'UP'
+                      ? 'success'
+                      : ocrHealth.status === 'DISABLED'
+                        ? 'neutral'
+                        : 'info'
+                  }
+                >
+                  {ocrHealth.status === 'UP'
+                    ? 'OCR Ready'
+                    : ocrHealth.status === 'DISABLED'
+                      ? 'OCR Disabled'
+                      : 'OCR Standby (Wakes on Scan)'}
                 </Badge>
               )}
             </div>
@@ -722,7 +734,7 @@ export function BillingPage() {
                 <span className="spinner" aria-hidden="true" />
                 <span>
                   {ocrScanning
-                    ? 'Running local OCR (auto-rotate + OpenCV + PP-OCRv4)...'
+                    ? 'Scanning receipt (auto-wakes OCR if idle, may take ~30–60s)...'
                     : 'Compressing receipt image...'}
                 </span>
               </div>
@@ -754,7 +766,7 @@ export function BillingPage() {
                 <div className="field-hint">
                   {ocrResult
                     ? `Scanned with ${ocrResult.engineUsed} in ${ocrResult.processingMs} ms. Amber fields need double-checking before submit.`
-                    : 'Click "Scan Receipt (Local OCR)" to auto-fill from the full-resolution photo, or enter fields manually.'}
+                    : 'Click "Scan Receipt (OCR)" to auto-fill from the full-resolution photo, or enter fields manually.'}
                 </div>
               </div>
             </div>
@@ -1634,7 +1646,7 @@ export function BillingPage() {
           </Alert>
           <p style={{ margin: 0, fontSize: 'var(--text-sm)' }}>
             Please upload a clear photo of the actual purchase bill or receipt and click{' '}
-            <strong>Scan Receipt (Local OCR)</strong> again. If this really is a bill, choose{' '}
+            <strong>Scan Receipt (OCR)</strong> again. If this really is a bill, choose{' '}
             <strong>Enter Manually Anyway</strong> to fill in the details yourself.
           </p>
           {notBillPopup?.rawText && (
