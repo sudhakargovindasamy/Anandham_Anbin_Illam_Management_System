@@ -285,6 +285,48 @@ class MemberControllerIntegrationTest {
         assertThat(memberRepository.countByStatus(MemberStatus.ACTIVE)).isEqualTo(1);
     }
 
+    @Test
+    void shouldTreatMemberIdVariantsLikeO001AndO0001AsSameId() throws Exception {
+        mockMvc.perform(post("/api/members")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "memberCode", "O001",
+                                "fullName", "Karthik One",
+                                "phoneNumber", "9876533301"))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.memberCode").value("O001"));
+
+        for (String variant : new String[] {"o0001", "O-01", "O1", "o 00001"}) {
+            mockMvc.perform(post("/api/members")
+                            .header("Authorization", "Bearer " + adminToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(Map.of(
+                                    "memberCode", variant,
+                                    "fullName", "Duplicate Attempt",
+                                    "phoneNumber", "9876533302"))))
+                    .andExpect(status().isConflict());
+
+            mockMvc.perform(post("/api/auth/signup-request")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(Map.of(
+                                    "memberCode", variant,
+                                    "fullName", "Duplicate Signup",
+                                    "phoneNumber", "9876533303"))))
+                    .andExpect(status().isConflict());
+        }
+
+        // Distinct number O002 is allowed
+        mockMvc.perform(post("/api/members")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "memberCode", "O002",
+                                "fullName", "Karthik Two",
+                                "phoneNumber", "9876533304"))))
+                .andExpect(status().isCreated());
+    }
+
     private void cleanTestData() {
         notificationRepository.deleteAll();
         assignmentHistoryRepository.deleteAll();

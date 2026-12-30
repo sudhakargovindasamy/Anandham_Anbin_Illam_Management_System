@@ -109,12 +109,10 @@ public class MemberService {
 
     @Transactional
     public MemberDto createMember(CreateMemberRequest request) {
-        String code = request.memberCode().trim().toUpperCase();
+        String code = MemberCodeNormalizer.normalizeDisplay(request.memberCode());
         String phone = normalizePhone(request.phoneNumber());
 
-        if (memberRepository.existsByMemberCodeIgnoreCase(code)) {
-            throw new BusinessConflictException("Member ID '" + code + "' already exists");
-        }
+        ensureUniqueMemberCode(code, null);
         if (memberRepository.existsByPhoneNumberAndStatus(phone, MemberStatus.ACTIVE)) {
             throw new BusinessConflictException("An active member with phone number '" + phone + "' already exists");
         }
@@ -157,12 +155,10 @@ public class MemberService {
     @Transactional
     public MemberDto updateMember(Long id, UpdateMemberRequest request) {
         Member member = findOrThrow(id);
-        String code = request.memberCode().trim().toUpperCase();
+        String code = MemberCodeNormalizer.normalizeDisplay(request.memberCode());
         String phone = normalizePhone(request.phoneNumber());
 
-        if (memberRepository.existsByMemberCodeIgnoreCaseAndIdNot(code, id)) {
-            throw new BusinessConflictException("Member ID '" + code + "' is already used by another member");
-        }
+        ensureUniqueMemberCode(code, id);
         if (member.getStatus() == MemberStatus.ACTIVE
                 && memberRepository.existsByPhoneNumberAndStatusAndIdNot(phone, MemberStatus.ACTIVE, id)) {
             throw new BusinessConflictException("Another active member already uses phone number '" + phone + "'");
@@ -296,6 +292,33 @@ public class MemberService {
     private Member findOrThrow(Long id) {
         return memberRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Member not found"));
+    }
+
+    private void ensureUniqueMemberCode(String code, Long excludeMemberId) {
+        String targetKey = MemberCodeNormalizer.canonicalKey(code);
+        if (targetKey.isEmpty()) {
+            throw new BadRequestException("Member ID must contain letters or digits");
+        }
+        boolean exactExists = excludeMemberId == null
+                ? memberRepository.existsByMemberCodeIgnoreCase(code)
+                : memberRepository.existsByMemberCodeIgnoreCaseAndIdNot(code, excludeMemberId);
+        if (exactExists) {
+            throw new BusinessConflictException(
+                    excludeMemberId == null
+                            ? "Member ID '" + code + "' already exists"
+                            : "Member ID '" + code + "' is already used by another member");
+        }
+        for (Member existing : memberRepository.findAll()) {
+            if (excludeMemberId != null && existing.getId().equals(excludeMemberId)) {
+                continue;
+            }
+            if (MemberCodeNormalizer.canonicalKey(existing.getMemberCode()).equals(targetKey)) {
+                throw new BusinessConflictException(
+                        "Member ID '" + code + "' conflicts with existing Member ID '"
+                                + existing.getMemberCode()
+                                + "' (same ID ignoring case, leading zeros, or separators).");
+            }
+        }
     }
 
     private String normalizePhone(String phone) {

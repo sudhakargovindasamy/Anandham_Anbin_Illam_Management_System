@@ -34,21 +34,32 @@ public class SignupRequestService {
 
     @Transactional
     public SignupRequestDto submitRequest(CreateSignupRequest request) {
-        String memberCode = request.memberCode().trim();
+        String memberCode = MemberCodeNormalizer.normalizeDisplay(request.memberCode());
+        String targetKey = MemberCodeNormalizer.canonicalKey(memberCode);
         String fullName = request.fullName().trim();
         String phone = request.phoneNumber().trim().replaceAll("[\\s-]+", "");
 
-        if (memberRepository.existsByMemberCodeIgnoreCase(memberCode)) {
-            throw new BusinessConflictException(
-                    "Member ID '" + memberCode + "' is already registered. Please sign in or contact admin.");
+        if (targetKey.isEmpty()) {
+            throw new BusinessConflictException("Member ID must contain letters or digits.");
+        }
+        for (var existing : memberRepository.findAll()) {
+            if (MemberCodeNormalizer.canonicalKey(existing.getMemberCode()).equals(targetKey)) {
+                throw new BusinessConflictException(
+                        "Member ID '" + memberCode + "' matches already registered Member ID '"
+                                + existing.getMemberCode()
+                                + "'. Please sign in or contact admin.");
+            }
         }
         if (memberRepository.existsByPhoneNumberAndStatus(phone, MemberStatus.ACTIVE)) {
             throw new BusinessConflictException(
                     "Phone number '" + phone + "' is already registered. Please sign in or contact admin.");
         }
-        if (signupRequestRepository.existsByMemberCodeIgnoreCaseAndStatus(memberCode, SignupRequestStatus.PENDING)) {
-            throw new BusinessConflictException(
-                    "A sign-up request for Member ID '" + memberCode + "' has already been sent to the admin.");
+        for (SignupRequest pending : signupRequestRepository.findByStatusOrderByCreatedAtDesc(SignupRequestStatus.PENDING)) {
+            if (MemberCodeNormalizer.canonicalKey(pending.getMemberCode()).equals(targetKey)) {
+                throw new BusinessConflictException(
+                        "A sign-up request for Member ID '" + pending.getMemberCode()
+                                + "' (same as '" + memberCode + "') has already been sent to the admin.");
+            }
         }
         if (signupRequestRepository.existsByPhoneNumberAndStatus(phone, SignupRequestStatus.PENDING)) {
             throw new BusinessConflictException(
