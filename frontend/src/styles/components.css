@@ -2359,6 +2359,36 @@ label.row-wrap:has(input[type='checkbox']) > span {
   text-overflow: ellipsis;
 }
 
+.password-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.password-input-wrap .password-input {
+  width: 100%;
+  padding-right: 2.5rem;
+}
+
+.password-eye-btn {
+  position: absolute;
+  right: 0.4rem;
+  width: 2rem;
+  height: 2rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.password-eye-btn:hover {
+  color: var(--color-text-primary);
+}
+
 .bill-ocr-raw {
   margin: 0;
   padding: 0.75rem 0.9rem;

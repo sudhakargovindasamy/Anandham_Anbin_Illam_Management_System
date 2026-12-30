@@ -418,6 +418,40 @@
   transition: background-color 999999s ease-in-out 0s;
 }
 
+.porcelain-well-password {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.porcelain-well-password input {
+  padding-right: 44px;
+}
+
+.porcelain-well input[readonly] {
+  opacity: 0.72;
+  cursor: not-allowed;
+}
+
+.porcelain-eye-btn {
+  position: absolute;
+  right: 6px;
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--porcelain-ink-muted);
+  cursor: pointer;
+}
+
+.porcelain-eye-btn:hover {
+  color: var(--porcelain-ink);
+}
+
 .porcelain-msg {
   min-height: 18px;
   margin: 2px 0 12px;

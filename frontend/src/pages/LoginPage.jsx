@@ -32,6 +32,16 @@ export function LoginPage() {
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
+  const [showLoginPw, setShowLoginPw] = useState(false)
+  const [showCurrentPw, setShowCurrentPw] = useState(false)
+  const [showNewPw, setShowNewPw] = useState(false)
+  const [showConfirmPw, setShowConfirmPw] = useState(false)
+
+  useEffect(() => {
+    if (mustChangePassword && !currentPassword) {
+      setCurrentPassword('Password@123')
+    }
+  }, [mustChangePassword, currentPassword])
 
   const [submitting, setSubmitting] = useState(false)
   const [slowSubmit, setSlowSubmit] = useState(false)
@@ -378,30 +388,39 @@ export function LoginPage() {
           <form onSubmit={handleFirstLoginPasswordChange} noValidate>
             <div key="first-login-password" className="porcelain-fields-panel">
               <label className="porcelain-label" htmlFor="first-current-password">
-                Current Password
+                Current Password (Locked)
               </label>
-              <div className="porcelain-well">
+              <div className="porcelain-well porcelain-well-password">
                 <input
                   id="first-current-password"
                   name="currentPassword"
-                  type="password"
+                  type={showCurrentPw ? 'text' : 'password'}
                   value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  readOnly
+                  aria-readonly="true"
                   autoComplete="current-password"
-                  placeholder="Enter default password (Password@123)"
                   aria-describedby="login-status-msg"
                   required
                 />
+                <button
+                  type="button"
+                  className="porcelain-eye-btn"
+                  onClick={() => setShowCurrentPw((v) => !v)}
+                  aria-label={showCurrentPw ? 'Hide current password' : 'Show current password'}
+                  title={showCurrentPw ? 'Hide password' : 'Show password'}
+                >
+                  <Icon name={showCurrentPw ? 'eyeOff' : 'eye'} size={16} />
+                </button>
               </div>
 
               <label className="porcelain-label" htmlFor="first-new-password">
                 New Password
               </label>
-              <div className="porcelain-well">
+              <div className="porcelain-well porcelain-well-password">
                 <input
                   id="first-new-password"
                   name="newPassword"
-                  type="password"
+                  type={showNewPw ? 'text' : 'password'}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   autoComplete="new-password"
@@ -410,16 +429,25 @@ export function LoginPage() {
                   aria-describedby="login-status-msg"
                   required
                 />
+                <button
+                  type="button"
+                  className="porcelain-eye-btn"
+                  onClick={() => setShowNewPw((v) => !v)}
+                  aria-label={showNewPw ? 'Hide new password' : 'Show new password'}
+                  title={showNewPw ? 'Hide password' : 'Show password'}
+                >
+                  <Icon name={showNewPw ? 'eyeOff' : 'eye'} size={16} />
+                </button>
               </div>
 
               <label className="porcelain-label" htmlFor="first-confirm-password">
                 Confirm New Password
               </label>
-              <div className="porcelain-well">
+              <div className="porcelain-well porcelain-well-password">
                 <input
                   id="first-confirm-password"
                   name="confirmPassword"
-                  type="password"
+                  type={showConfirmPw ? 'text' : 'password'}
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   autoComplete="new-password"
@@ -428,6 +456,15 @@ export function LoginPage() {
                   aria-describedby="login-status-msg"
                   required
                 />
+                <button
+                  type="button"
+                  className="porcelain-eye-btn"
+                  onClick={() => setShowConfirmPw((v) => !v)}
+                  aria-label={showConfirmPw ? 'Hide confirm password' : 'Show confirm password'}
+                  title={showConfirmPw ? 'Hide password' : 'Show password'}
+                >
+                  <Icon name={showConfirmPw ? 'eyeOff' : 'eye'} size={16} />
+                </button>
               </div>
             </div>
 
@@ -550,11 +587,11 @@ export function LoginPage() {
               <label className="porcelain-label" htmlFor="login-password">
                 Password
               </label>
-              <div className="porcelain-well">
+              <div className="porcelain-well porcelain-well-password">
                 <input
                   id="login-password"
                   name="password"
-                  type="password"
+                  type={showLoginPw ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   autoComplete="current-password"
@@ -562,6 +599,15 @@ export function LoginPage() {
                   aria-describedby="login-status-msg"
                   required
                 />
+                <button
+                  type="button"
+                  className="porcelain-eye-btn"
+                  onClick={() => setShowLoginPw((v) => !v)}
+                  aria-label={showLoginPw ? 'Hide password' : 'Show password'}
+                  title={showLoginPw ? 'Hide password' : 'Show password'}
+                >
+                  <Icon name={showLoginPw ? 'eyeOff' : 'eye'} size={16} />
+                </button>
               </div>
             </>
           )}

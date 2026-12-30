@@ -1,8 +1,12 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
+import { Icon } from './Icons'
 
-export function InputField({ label, id, error, hint, className = '', ...props }) {
+export function InputField({ label, id, error, hint, className = '', type, ...props }) {
   const generatedId = useId()
   const inputId = id || props.name || generatedId
+  const isPassword = type === 'password'
+  const [showPassword, setShowPassword] = useState(false)
+  const resolvedType = isPassword ? (showPassword ? 'text' : 'password') : type
   const describedBy = error
     ? `${inputId}-error`
     : hint
@@ -16,13 +20,36 @@ export function InputField({ label, id, error, hint, className = '', ...props })
           {label}
         </label>
       )}
-      <input
-        id={inputId}
-        className={`input ${error ? 'input-error' : ''} ${className}`.trim()}
-        aria-invalid={error ? 'true' : undefined}
-        aria-describedby={describedBy}
-        {...props}
-      />
+      {isPassword ? (
+        <div className="password-input-wrap">
+          <input
+            id={inputId}
+            type={resolvedType}
+            className={`input password-input ${error ? 'input-error' : ''} ${className}`.trim()}
+            aria-invalid={error ? 'true' : undefined}
+            aria-describedby={describedBy}
+            {...props}
+          />
+          <button
+            type="button"
+            className="password-eye-btn"
+            onClick={() => setShowPassword((v) => !v)}
+            aria-label={showPassword ? 'Hide password' : 'Show password'}
+            title={showPassword ? 'Hide password' : 'Show password'}
+          >
+            <Icon name={showPassword ? 'eyeOff' : 'eye'} size={16} />
+          </button>
+        </div>
+      ) : (
+        <input
+          id={inputId}
+          type={type}
+          className={`input ${error ? 'input-error' : ''} ${className}`.trim()}
+          aria-invalid={error ? 'true' : undefined}
+          aria-describedby={describedBy}
+          {...props}
+        />
+      )}
       {hint && !error && (
         <span id={`${inputId}-hint`} className="field-hint">
           {hint}
