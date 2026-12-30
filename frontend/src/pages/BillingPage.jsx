@@ -76,6 +76,7 @@ export function BillingPage() {
   const [ocrConfirmed, setOcrConfirmed] = useState(false)
   const [showRawOcr, setShowRawOcr] = useState(false)
   const [notBillPopup, setNotBillPopup] = useState(null)
+  const [duplicateBillPopup, setDuplicateBillPopup] = useState('')
 
   // Inspect / Review modal state
   const [inspectBill, setInspectBill] = useState(null)
@@ -444,7 +445,11 @@ export function BillingPage() {
       setFeedback('Bill submitted for admin verification.')
       await loadData()
     } catch (err) {
-      setError(formatApiError(err, 'Failed to submit bill'))
+      const msg = formatApiError(err, 'Failed to submit bill')
+      setError(msg)
+      if (err?.status === 409 || /duplicate bill/i.test(msg)) {
+        setDuplicateBillPopup(msg)
+      }
     } finally {
       setSubmitting(false)
     }
@@ -1620,6 +1625,38 @@ export function BillingPage() {
               </div>
             )}
           </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={Boolean(duplicateBillPopup)}
+        centered
+        compact
+        title="Duplicate Bill Blocked"
+        onClose={() => setDuplicateBillPopup('')}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setDuplicateBillPopup('')
+                clearUploadForm()
+              }}
+            >
+              Clear Form
+            </Button>
+            <Button variant="primary" onClick={() => setDuplicateBillPopup('')}>
+              OK, Got It
+            </Button>
+          </>
+        }
+      >
+        <div className="stack-sm">
+          <Alert tone="error">{duplicateBillPopup}</Alert>
+          <p style={{ margin: 0, fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>
+            This bill cannot be submitted again while an existing record is still pending or
+            verified.
+          </p>
         </div>
       </Modal>
 
