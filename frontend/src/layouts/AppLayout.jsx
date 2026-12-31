@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
+import { complaintsApi } from '../services/api'
 import { MemberAvatar } from '../components/Avatar'
 import { Badge } from '../components/Badge'
 import { AnbinIllamLogo } from '../components/FoodIllustrations'
@@ -13,8 +14,30 @@ export function AppLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [notifDrawerOpen, setNotifDrawerOpen] = useState(false)
   const [phoneMenuOpen, setPhoneMenuOpen] = useState(false)
+  const [openComplaintCount, setOpenComplaintCount] = useState(0)
   const phoneMoreRef = useRef(null)
   const navigate = useNavigate()
+
+  useEffect(() => {
+    if (!isAdmin) {
+      setOpenComplaintCount(0)
+      return undefined
+    }
+    const loadCount = () => {
+      if (document.visibilityState === 'hidden') return
+      complaintsApi
+        .openCount()
+        .then((res) => setOpenComplaintCount(Number(res?.openCount || 0)))
+        .catch(() => {})
+    }
+    loadCount()
+    window.addEventListener('focus', loadCount)
+    document.addEventListener('visibilitychange', loadCount)
+    return () => {
+      window.removeEventListener('focus', loadCount)
+      document.removeEventListener('visibilitychange', loadCount)
+    }
+  }, [isAdmin])
 
   const closeSidebar = () => setSidebarOpen(false)
   const closePhoneMenu = () => setPhoneMenuOpen(false)
@@ -181,6 +204,24 @@ export function AppLayout() {
       <div className="main-area">
         <header className="desktop-topbar" aria-label="Desktop top bar">
           <ThemeToggle compact className="desktop-topbar-pill" />
+          <NavLink
+            to="/complaints"
+            className="desktop-bell-btn"
+            aria-label={
+              isAdmin && openComplaintCount > 0
+                ? `Complaint Box (${openComplaintCount} open)`
+                : 'Complaint Box'
+            }
+            title={isAdmin ? 'Admin Complaint Inbox' : 'Private Complaint Box'}
+          >
+            <Icon name="shield" size={18} />
+            <span>Complaints</span>
+            {isAdmin && openComplaintCount > 0 && (
+              <span className="desktop-bell-count">
+                {openComplaintCount > 99 ? '99+' : openComplaintCount}
+              </span>
+            )}
+          </NavLink>
           <button
             type="button"
             className={`desktop-bell-btn ${notifDrawerOpen ? 'active' : ''}`}
@@ -225,6 +266,19 @@ export function AppLayout() {
           </div>
           <div className="row-wrap" style={{ gap: '0.45rem' }}>
             <ThemeToggle compact className="topbar-icon-btn" />
+            <NavLink
+              to="/complaints"
+              className="topbar-icon-btn"
+              aria-label="Complaint Box"
+              title={isAdmin ? 'Admin Complaint Inbox' : 'Private Complaint Box'}
+            >
+              <Icon name="shield" size={19} />
+              {isAdmin && openComplaintCount > 0 && (
+                <span className="topbar-bell-count">
+                  {openComplaintCount > 9 ? '9+' : openComplaintCount}
+                </span>
+              )}
+            </NavLink>
             <button
               type="button"
               className={`topbar-icon-btn ${notifDrawerOpen ? 'active' : ''}`}
@@ -253,6 +307,20 @@ export function AppLayout() {
           </NavLink>
           <div className="phone-topbar-actions">
             <ThemeToggle compact className="phone-icon-btn" />
+            <NavLink
+              to="/complaints"
+              className="phone-icon-btn"
+              onClick={closePhoneMenu}
+              aria-label="Complaint Box"
+              title={isAdmin ? 'Admin Complaint Inbox' : 'Private Complaint Box'}
+            >
+              <Icon name="shield" size={19} />
+              {isAdmin && openComplaintCount > 0 && (
+                <span className="phone-bell-count">
+                  {openComplaintCount > 9 ? '9+' : openComplaintCount}
+                </span>
+              )}
+            </NavLink>
             <button
               type="button"
               className={`phone-icon-btn ${notifDrawerOpen ? 'active' : ''}`}
