@@ -219,22 +219,24 @@ def _parse_float(raw: str) -> float | None:
 
 def _extract_vendor(rows: list[list[BoxLine]]) -> ExtractedField:
     skip_re = re.compile(
-        r"(tax\s*invo\s*[i1l]?\s*ce|taxinvo\s*[i1l]?\s*ce|cash\s*bill|bill\s*no|inv\s*no|invoice|"
-        r"gstin|fssai|tin\s*no|outlet\s*:|till\s*no|order\s*no|operator|customer\s*no|payment\s*method|"
-        r"date\s*:|time\s*:|land\s*line|ph\s*:|phone|tel\s*:|thank\s*you|visit\s*again|cashier|"
-        r"description|mrp|qty|rate|amount|no\.\s*\d|main\s*rd|road|nagar|chennai|colony|puliyur|"
-        r"apartments|lane|united\s*india)",
+        r"(tax\s*invo\s*[i1l]?\s*ce|taxinvo\s*[i1l]?\s*ce|cash\s*bill|cash\s*memo|memo\s*no|bill\s*no|bill\s*dt|"
+        r"inv\s*no|invoice|gstin|gst\s*no|fssai|tin\s*no|cin\s*:|pan\s*:|reg\s*no|outlet\s*:|till\s*no|"
+        r"order\s*no|token\s*no|table\s*no|waiter|steward|operator|customer\s*no|payment\s*method|"
+        r"date\s*:|time\s*:|land\s*line|ph\s*:|phone|tel\s*:|email|www\.|\.com\b|\.in\b|"
+        r"thank\s*you|visit\s*again|cashier|welcome|download|description|mrp|qty|rate|amount|"
+        r"no\.\s*\d|main\s*rd|road|street|cross|floor|block|opp\.|near\s+|nagar|chennai|colony|"
+        r"puliyur|apartments|lane|united\s*india|pincode|pin\s*code|tamil\s*nadu|tamilnadu)",
         re.IGNORECASE,
     )
     store_re = re.compile(
         r"(super\s*market|supermarket|flour\s*shop|mart|stores?|traders|provision|bakery|"
-        r"hotel|pharmacy|dairy|agencies|enterprises|fruits|vegetables|mill|shop|fresh|bazaar|hyper)",
+        r"hotel|restaurant|cafe|pharmacy|medicals?|dairy|agencies|enterprises|fruits|vegetables|mill|shop|fresh|bazaar|hyper|gas)",
         re.IGNORECASE,
     )
-    invoice_marker_re = re.compile(r"(tax\s*invo\s*[i1l]?\s*ce|taxinvo\s*[i1l]?\s*ce|cash\s*bill|gstin|fssai)", re.IGNORECASE)
+    invoice_marker_re = re.compile(r"(tax\s*invo\s*[i1l]?\s*ce|taxinvo\s*[i1l]?\s*ce|cash\s*bill|cash\s*memo|gstin|fssai)", re.IGNORECASE)
 
-    # Combine short stacked brand-logo rows at top (e.g., "KPN" + "fresh" -> "KPN fresh").
-    header_stop = len(rows)
+    # Combine short stacked brand-logo rows ONLY when an explicit invoice/bill marker appears below them (e.g., "KPN" + "fresh" before "TAX INVOICE").
+    header_stop = -1
     for idx, row in enumerate(rows[:6]):
         if invoice_marker_re.search(row_text(row)):
             header_stop = idx
@@ -267,7 +269,8 @@ def _extract_vendor(rows: list[list[BoxLine]]) -> ExtractedField:
         if skip_re.search(cleaned):
             continue
         letters = len(re.findall(r"[A-Za-z]", cleaned))
-        if letters < 4:
+        digits = len(re.findall(r"\d", cleaned))
+        if letters < 4 or digits >= 6:
             continue
         # Reject fragmented vertical-edge noise like "tne n"
         if re.search(r"thank|again|visil|visit", cleaned, re.IGNORECASE):
@@ -286,6 +289,22 @@ def _extract_vendor(rows: list[list[BoxLine]]) -> ExtractedField:
     return ExtractedField(value=name, confidence=round(conf, 3), uncertain=uncertain, reason=reason)
 
 
+_MONTH_MAP = {
+    "jan": 1, "january": 1,
+    "feb": 2, "february": 2,
+    "mar": 3, "march": 3,
+    "apr": 4, "april": 4,
+    "may": 5,
+    "jun": 6, "june": 6,
+    "jul": 7, "july": 7,
+    "aug": 8, "august": 8,
+    "sep": 9, "sept": 9, "september": 9,
+    "oct": 10, "october": 10,
+    "nov": 11, "november": 11,
+    "dec": 12, "december": 12,
+}
+
+
 def _extract_date(
     rows: list[list[BoxLine]],
     raw_text: str,
@@ -295,9 +314,29 @@ def _extract_date(
     patterns = [
         (re.compile(r"(?<!\d)(0?[1-9]|[12]\d|3[01])\s*[/|.\-]\s*(0?[1-9]|1[0-2])\s*[/|.\-]\s*(20[2-3]\d)(?!\d{3,4})"), "DMY"),
         (re.compile(r"(?<!\d)(20[2-3]\d)\s*[/\-]\s*(0[1-9]|1[0-2])\s*[/\-]\s*(0[1-9]|[12]\d|3[01])(?!\d)"), "YMD"),
+        (re.compile(r"\b(0?[1-9]|[12]\d|3[01])\s*[\s\-/.]\s*(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*[\s,\-/.]+(20[2-3]\d|\d{2})\b", re.IGNORECASE), "DMONY"),
+        (re.compile(r"\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*[\s.\-]+(0?[1-9]|[12]\d|3[01])[\s,]+(20[2-3]\d)\b", re.IGNORECASE), "MONDY"),
         (re.compile(r"\b(0?[1-9]|[12]\d|3[01])\s*[/.\-]\s*(0?[1-9]|1[0-2])\s*[/.\-]\s*(\d{2})\b"), "DMY2"),
     ]
     time_glue_re = re.compile(r"(20[2-3]\d)(?:\s*\d{1,2}\s*:?\s*\d{2}\s*(?:AM|PM))", re.IGNORECASE)
+
+    def _parse_match(m: re.Match[str], kind: str) -> tuple[int, int, int] | None:
+        if kind == "DMY":
+            return int(m.group(1)), int(m.group(2)), int(m.group(3))
+        if kind == "YMD":
+            return int(m.group(3)), int(m.group(2)), int(m.group(1))
+        if kind == "DMONY":
+            mo = _MONTH_MAP.get(m.group(2).lower())
+            if not mo:
+                return None
+            yr_raw = int(m.group(3))
+            return int(m.group(1)), mo, (2000 + yr_raw if yr_raw < 100 else yr_raw)
+        if kind == "MONDY":
+            mo = _MONTH_MAP.get(m.group(1).lower())
+            if not mo:
+                return None
+            return int(m.group(2)), mo, int(m.group(3))
+        return int(m.group(1)), int(m.group(2)), 2000 + int(m.group(3))
 
     for row in rows:
         raw_r = row_text(row)
@@ -308,12 +347,10 @@ def _extract_date(
             if not m:
                 continue
             try:
-                if kind == "DMY":
-                    d, mo, y = int(m.group(1)), int(m.group(2)), int(m.group(3))
-                elif kind == "YMD":
-                    y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
-                else:
-                    d, mo, y = int(m.group(1)), int(m.group(2)), 2000 + int(m.group(3))
+                parsed_dmy = _parse_match(m, kind)
+                if not parsed_dmy:
+                    continue
+                d, mo, y = parsed_dmy
                 dt = datetime(y, mo, d)
                 # Guard against future bogus year from smeared pen ink (e.g., 2029659PM -> 2029).
                 if y > datetime.now().year + 1:
@@ -337,12 +374,10 @@ def _extract_date(
         if not m:
             continue
         try:
-            if kind == "DMY":
-                d, mo, y = int(m.group(1)), int(m.group(2)), int(m.group(3))
-            elif kind == "YMD":
-                y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
-            else:
-                d, mo, y = int(m.group(1)), int(m.group(2)), 2000 + int(m.group(3))
+            parsed_dmy = _parse_match(m, kind)
+            if not parsed_dmy:
+                continue
+            d, mo, y = parsed_dmy
             if y > datetime.now().year + 1:
                 continue
             dt = datetime(y, mo, d)
@@ -399,7 +434,10 @@ def _extract_bill_meta(rows: list[list[BoxLine]]) -> tuple[ExtractedField | None
     bill_no: ExtractedField | None = None
     bill_time: ExtractedField | None = None
 
-    no_re = re.compile(r"bill\s*no\.?\s*[:\-]?\s*([A-Za-z0-9/\-]+)", re.IGNORECASE)
+    no_re = re.compile(
+        r"(?:bill|inv(?:oice)?|receipt|memo|cash\s*memo|order)\s*(?:no|num|#)\.?\s*[:\-]?\s*([A-Za-z0-9/\-]{2,32})",
+        re.IGNORECASE,
+    )
     time_re = re.compile(r"\b(\d{1,2}\s*:\s*\d{2}(?:\s*:\s*(?:AM|PM))?)\b", re.IGNORECASE)
 
     for row in rows:
@@ -424,23 +462,27 @@ def _extract_amounts(
     coinage: float | None = None
 
     ignore_re = re.compile(
-        r"(total\s*qty|no\.?\s*of\s*items|saving|cash\s*tender|cash\s*receiver|receiver|"
-        r"change|balance|mrp|gstin|tin\s*no|ph\s*:|phone|land\s*line|bill\s*no|date|time|"
-        r"taxable|cgst|sgst|igst|cess|tax\s*%)",
+        r"(total\s*qty|total\s*items?|total\s*units?|total\s*nos?|total\s*pcs?|total\s*discount|"
+        r"total\s*tax|total\s*gst|total\s*cgst|total\s*sgst|total\s*igst|total\s*savings?|no\.?\s*of\s*items|"
+        r"saving|cash\s*tender|cash\s*receiver|receiver|change|balance|mrp|gstin|tin\s*no|ph\s*:|phone|"
+        r"land\s*line|bill\s*no|date|time|taxable|cgst|sgst|igst|cess|tax\s*%)",
         re.IGNORECASE,
     )
     net_re = re.compile(
-        r"(net\s*amount|net\s*amt|net\s*total|grand\s*total|amount\s*payable|bill\s*amount|total\s*payable)",
+        r"(net\s*amount|net\s*amt|net\s*total|net\s*payable|grand\s*total|amount\s*payable|total\s*payable|"
+        r"bill\s*amount|bill\s*total|amount\s*due|total\s*amount)",
         re.IGNORECASE,
     )
-    generic_total_re = re.compile(r"(sub\s*total|\btotal\b)", re.IGNORECASE)
+    exact_total_re = re.compile(r"(?<!sub\s)(?<!sub)\btotal\b", re.IGNORECASE)
+    sub_total_re = re.compile(r"sub\s*total", re.IGNORECASE)
     gross_re = re.compile(r"(gross\s*amount|gross\s*amt|sub\s*total)", re.IGNORECASE)
     coinage_re = re.compile(r"(coinage|round\s*off|rounding)", re.IGNORECASE)
-    # Match clean standalone numeric tokens (with optional currency prefix), never digits inside words like "IS9S" or "%81".
-    num_re = re.compile(r"(?:^|[\s:₹天]|rs\.?|inr)([0-9][0-9,]*(?:\.[0-9]{1,2})?)(?=$|[\s])", re.IGNORECASE)
+    # Match clean standalone numeric tokens (with optional currency prefix & optional /-), never digits inside words like "IS9S" or "%81".
+    num_re = re.compile(r"(?:^|[\s:₹天]|(?:rs\.?|inr)\s*)([0-9][0-9,]*(?:\.[0-9]{1,2})?)(?=$|[\s/])", re.IGNORECASE)
 
     best_net: tuple[float, float, str] | None = None
-    best_generic: tuple[float, float, str] | None = None
+    best_exact: tuple[float, float, str] | None = None
+    best_subtotal: tuple[float, float, str] | None = None
 
     for row in rows:
         txt = row_text(row)
@@ -460,8 +502,12 @@ def _extract_amounts(
             continue
         if net_re.search(txt) and nums:
             best_net = (round(nums[-1], 2), conf, txt)
-        elif generic_total_re.search(txt) and nums:
-            best_generic = (round(nums[-1], 2), conf, txt)
+        elif sub_total_re.search(txt) and nums:
+            best_subtotal = (round(nums[-1], 2), conf, txt)
+        elif exact_total_re.search(txt) and nums:
+            best_exact = (round(nums[-1], 2), conf, txt)
+
+    best_generic = best_exact if best_exact is not None else best_subtotal
 
     if best_net is not None:
         amt, conf, _ = best_net
@@ -551,9 +597,11 @@ def _extract_table_items(rows: list[list[BoxLine]]) -> list[ExtractedLineItem]:
         re.IGNORECASE,
     )
     stop_re = re.compile(
-        r"(gross\s*amount|net\s*amount|net\s*amt|net\s*total|grand\s*total|coinage|round\s*off|"
-        r"no\.?\s*of\s*items|total\s*qty|today'?s?\s*saving|your\s*saving|saving|cash\s*tender|cash\s*receiver|"
-        r"sub\s*total|tax\s*%|taxable|cgst|sgst|discount|thank\s*you)",
+        r"(gross\s*amount|net\s*amount|net\s*amt|net\s*total|net\s*payable|grand\s*total|coinage|round\s*off|"
+        r"no\.?\s*of\s*items|total\s*qty|total\s*items?|total\s*units?|total\s*pcs?|total\s*tax|total\s*gst|"
+        r"today'?s?\s*saving|your\s*saving|saving|cash\s*tender|cash\s*receiver|tendered|balance\s*due|"
+        r"sub\s*total|tax\s*%|taxable|cgst|sgst|igst|discount|amount\s*in\s*words|in\s*words|^rupees\s+|"
+        r"card\s*payment|upi\s*ref|paid\s*via|authorized|signature|e\.\s*&\s*o\.e|subject\s*to|thank\s*you)",
         re.IGNORECASE,
     )
     noise_re = re.compile(r"^(?:7?\s*mrp|i?\s*mrp|price|unit\s*price|hsn\s*:?\s*\d[\d.]*|s\.?\s*no)", re.IGNORECASE)
@@ -748,16 +796,23 @@ def _detect_is_bill(
 
     strong_kws = (
         "cash bill",
+        "cash memo",
         "tax invoice",
         "invoice",
         "receipt",
         "bill no",
+        "bill dt",
         "bill:",
+        "order no",
+        "token no",
+        "table no",
         "net amount",
+        "net payable",
         "gross amount",
         "grand total",
         "sub total",
         "amount payable",
+        "amount due",
         "total qty",
         "cash tender",
         "cash receiver",
@@ -765,6 +820,8 @@ def _detect_is_bill(
         "coinage",
         "today's saving",
         "gstin",
+        "gst no",
+        "fssai",
         "tin no",
         "mrp",
         "description",
