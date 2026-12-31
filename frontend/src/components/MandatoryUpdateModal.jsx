@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useAuth } from '../hooks/useAuth'
 import { Button } from './Button'
 import { AnbinIllamLogo } from './FoodIllustrations'
 import {
@@ -10,7 +11,9 @@ import {
 const CHECK_INTERVAL_MS = 2 * 60 * 1000
 
 export function MandatoryUpdateModal() {
+  const { isAdmin } = useAuth()
   const [updateInfo, setUpdateInfo] = useState(null)
+  const [dismissedVersion, setDismissedVersion] = useState('')
   const [updating, setUpdating] = useState(false)
 
   const checkForUpdate = useCallback(async () => {
@@ -55,7 +58,13 @@ export function MandatoryUpdateModal() {
     await applyAppUpdate(updateInfo?.version)
   }
 
+  const handleLater = () => {
+    if (isAdmin || updating) return
+    setDismissedVersion(updateInfo?.version || '')
+  }
+
   if (!updateInfo) return null
+  if (!isAdmin && dismissedVersion === updateInfo.version) return null
 
   return (
     <div
@@ -76,7 +85,7 @@ export function MandatoryUpdateModal() {
               id="mandatory-update-title"
               style={{ margin: 0, fontSize: '1.2rem', fontWeight: 800 }}
             >
-              Update Required
+              {isAdmin ? 'Update Required' : 'Update Available'}
             </h2>
             <p
               style={{
@@ -86,20 +95,43 @@ export function MandatoryUpdateModal() {
                 lineHeight: 1.5,
               }}
             >
-              A new version of <strong>Anbin Illam</strong> is available. Tap{' '}
-              <strong>Update Now</strong> to load the latest features directly — no need to rescan
-              or reinstall.
+              {isAdmin ? (
+                <>
+                  A new version of <strong>Anbin Illam</strong> is available. As Admin, please tap{' '}
+                  <strong>Update Now</strong> to load the latest version — no need to rescan or
+                  reinstall.
+                </>
+              ) : (
+                <>
+                  A new version of <strong>Anbin Illam</strong> is available. Tap{' '}
+                  <strong>Update Now</strong> to get the latest features, or choose{' '}
+                  <strong>Later</strong> to update anytime from Profile.
+                </>
+              )}
             </p>
           </div>
-          <Button
-            type="button"
-            variant="primary"
-            disabled={updating}
-            onClick={handleUpdateNow}
-            style={{ width: '100%' }}
-          >
-            {updating ? 'Updating to Latest...' : 'Update Now'}
-          </Button>
+          <div className="stack-sm" style={{ width: '100%' }}>
+            <Button
+              type="button"
+              variant="primary"
+              disabled={updating}
+              onClick={handleUpdateNow}
+              style={{ width: '100%' }}
+            >
+              {updating ? 'Updating to Latest...' : 'Update Now'}
+            </Button>
+            {!isAdmin && (
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={updating}
+                onClick={handleLater}
+                style={{ width: '100%' }}
+              >
+                Later
+              </Button>
+            )}
+          </div>
         </div>
       </div>
     </div>
