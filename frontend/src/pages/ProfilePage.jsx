@@ -57,6 +57,9 @@ export function ProfilePage() {
   const [adminMenuOpen, setAdminMenuOpen] = useState(false)
   const [qrModalOpen, setQrModalOpen] = useState(false)
   const [photoViewerOpen, setPhotoViewerOpen] = useState(false)
+  const [phoneAlertsModalOpen, setPhoneAlertsModalOpen] = useState(false)
+  const [appUpdateModalOpen, setAppUpdateModalOpen] = useState(false)
+  const [complaintModalOpen, setComplaintModalOpen] = useState(false)
   const [updateState, setUpdateState] = useState({
     checking: false,
     updating: false,
@@ -388,146 +391,255 @@ export function ProfilePage() {
         </div>
       </Card>
 
-      <Card title="Phone Alerts" icon="bell" noPadding>
+      <Card noPadding>
         <div className="mobile-profile-list">
-          <div className="mobile-profile-link" style={{ flexWrap: 'wrap', gap: '0.75rem' }}>
-            <div className="mobile-profile-link-main" style={{ flex: '1 1 180px' }}>
+          <button
+            type="button"
+            className="mobile-profile-link mobile-profile-toggle"
+            aria-haspopup="dialog"
+            aria-expanded={phoneAlertsModalOpen}
+            onClick={() => setPhoneAlertsModalOpen(true)}
+          >
+            <div className="mobile-profile-link-main">
               <span className="mobile-profile-link-icon" aria-hidden="true">
                 <Icon name="bell" size={18} />
               </span>
               <div style={{ minWidth: 0 }}>
-                <div className="row-wrap" style={{ gap: '0.45rem' }}>
-                  <div className="mobile-profile-link-title">Notification Alerts</div>
-                  <Badge tone={pushState.subscribed ? 'success' : 'neutral'}>
-                    {pushState.subscribed ? 'ON' : 'OFF'}
-                  </Badge>
-                </div>
+                <div className="mobile-profile-link-title">Phone Alerts</div>
                 <div className="mobile-profile-link-sub">
-                  {pushState.supported
-                    ? pushState.subscribed
-                      ? 'Duty reminders appear in your phone notification bar'
-                      : 'Tap once to get cooking & cleaning alerts on your phone'
-                    : 'Open in Chrome or add Anbin Illam to Home Screen to enable alerts'}
+                  {pushState.subscribed
+                    ? 'Duty reminders ON in notification bar'
+                    : 'Turn on mobile duty notifications'}
                 </div>
-                {pushState.statusText && (
-                  <div
-                    className="mobile-profile-link-sub"
-                    style={{
-                      marginTop: '0.2rem',
-                      color: pushState.isError
-                        ? 'var(--color-danger, #b91c1c)'
-                        : 'var(--color-success, #15803d)',
-                      fontWeight: 600,
-                    }}
-                  >
-                    {pushState.statusText}
-                  </div>
-                )}
-              </div>
-            </div>
-            {pushState.supported && (
-              <div className="row-wrap" style={{ gap: '0.45rem', flexShrink: 0 }}>
-                {pushState.subscribed && (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    disabled={pushState.busy}
-                    onClick={handleTestPhoneAlert}
-                  >
-                    Test
-                  </Button>
-                )}
-                <Button
-                  type="button"
-                  variant={pushState.subscribed ? 'secondary' : 'primary'}
-                  size="sm"
-                  disabled={pushState.busy}
-                  onClick={handleTogglePhoneAlerts}
-                >
-                  {pushState.busy
-                    ? 'Please wait...'
-                    : pushState.subscribed
-                      ? 'Turn Off'
-                      : 'Turn On Alerts'}
-                </Button>
-              </div>
-            )}
-          </div>
-        </div>
-      </Card>
-
-      <Card title="App Update" icon="download" noPadding>
-        <div className="mobile-profile-list">
-          <div className="mobile-profile-link" style={{ flexWrap: 'wrap', gap: '0.75rem' }}>
-            <div className="mobile-profile-link-main" style={{ flex: '1 1 180px' }}>
-              <span className="mobile-profile-link-icon" aria-hidden="true">
-                <Icon name={updateState.availableVersion ? 'download' : 'check'} size={18} />
-              </span>
-              <div style={{ minWidth: 0 }}>
-                <div className="mobile-profile-link-title">
-                  {updateState.availableVersion ? 'Update Available' : 'Anbin Illam App'}
-                </div>
-                <div className="mobile-profile-link-sub">
-                  Build: {formatBuildLabel()} · No rescan or reinstall needed
-                </div>
-                {updateState.statusText && (
-                  <div
-                    className="mobile-profile-link-sub"
-                    style={{
-                      marginTop: '0.2rem',
-                      color: updateState.availableVersion
-                        ? 'var(--color-primary-text)'
-                        : 'var(--color-text-secondary)',
-                      fontWeight: 600,
-                    }}
-                  >
-                    {updateState.statusText}
-                  </div>
-                )}
               </div>
             </div>
             <div className="row-wrap" style={{ gap: '0.45rem', flexShrink: 0 }}>
-              {updateState.availableVersion ? (
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  disabled={updateState.updating}
-                  onClick={handleApplyUpdate}
-                >
-                  {updateState.updating ? 'Updating...' : 'Update Now'}
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  disabled={updateState.checking || updateState.updating}
-                  onClick={handleCheckForUpdate}
-                >
-                  {updateState.checking ? 'Checking...' : 'Check for Updates'}
-                </Button>
-              )}
+              <Badge tone={pushState.subscribed ? 'success' : 'neutral'}>
+                {pushState.subscribed ? 'ON' : 'OFF'}
+              </Badge>
+              <Icon name="chevronRight" size={16} />
             </div>
-          </div>
+          </button>
+
+          <button
+            type="button"
+            className="mobile-profile-link mobile-profile-toggle"
+            aria-haspopup="dialog"
+            aria-expanded={appUpdateModalOpen}
+            onClick={() => setAppUpdateModalOpen(true)}
+          >
+            <div className="mobile-profile-link-main">
+              <span className="mobile-profile-link-icon" aria-hidden="true">
+                <Icon name="download" size={18} />
+              </span>
+              <div style={{ minWidth: 0 }}>
+                <div className="mobile-profile-link-title">App Update</div>
+                <div className="mobile-profile-link-sub">
+                  {updateState.availableVersion
+                    ? 'New version ready to install'
+                    : `Build: ${formatBuildLabel()}`}
+                </div>
+              </div>
+            </div>
+            <div className="row-wrap" style={{ gap: '0.45rem', flexShrink: 0 }}>
+              {updateState.availableVersion && <Badge tone="warning">New</Badge>}
+              <Icon name="chevronRight" size={16} />
+            </div>
+          </button>
+
+          <button
+            type="button"
+            className="mobile-profile-link mobile-profile-toggle"
+            aria-haspopup="dialog"
+            aria-expanded={complaintModalOpen}
+            onClick={() => setComplaintModalOpen(true)}
+          >
+            <div className="mobile-profile-link-main">
+              <span className="mobile-profile-link-icon" aria-hidden="true">
+                <Icon name="shield" size={18} />
+              </span>
+              <div style={{ minWidth: 0 }}>
+                <div className="mobile-profile-link-title">Complaint Box</div>
+                <div className="mobile-profile-link-sub">
+                  {isAdmin
+                    ? 'View & resolve private complaints'
+                    : 'Send private complaint to Admin'}
+                </div>
+              </div>
+            </div>
+            <Icon name="chevronRight" size={16} />
+          </button>
         </div>
       </Card>
 
-      <Card title="Complaint Box" icon="shield" noPadding>
-        <div className="mobile-profile-list">
-          <ProfileLinkRow
-            to="/complaints"
-            icon="shield"
-            title={isAdmin ? 'Admin Complaint Inbox' : 'Private Complaint Box'}
-            subtitle={
-              isAdmin
-                ? 'View and resolve private complaints (Admin only)'
-                : 'Send a confidential complaint directly to Admin'
-            }
-          />
+      <Modal
+        open={phoneAlertsModalOpen}
+        onClose={() => setPhoneAlertsModalOpen(false)}
+        title="Phone Notification Alerts"
+        centered
+        compact
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setPhoneAlertsModalOpen(false)}
+            >
+              Close
+            </Button>
+            {pushState.supported && pushState.subscribed && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={pushState.busy}
+                onClick={handleTestPhoneAlert}
+              >
+                Send Test
+              </Button>
+            )}
+            {pushState.supported && (
+              <Button
+                type="button"
+                variant={pushState.subscribed ? 'secondary' : 'primary'}
+                size="sm"
+                disabled={pushState.busy}
+                onClick={handleTogglePhoneAlerts}
+              >
+                {pushState.busy
+                  ? 'Please wait...'
+                  : pushState.subscribed
+                    ? 'Turn Off'
+                    : 'Turn On Alerts'}
+              </Button>
+            )}
+          </>
+        }
+      >
+        <div className="stack-sm">
+          <div className="row-wrap" style={{ gap: '0.5rem' }}>
+            <Badge tone={pushState.subscribed ? 'success' : 'neutral'}>
+              {pushState.subscribed ? 'Alerts ON' : 'Alerts OFF'}
+            </Badge>
+          </div>
+          <p className="field-hint" style={{ margin: 0, lineHeight: 1.55 }}>
+            {pushState.supported
+              ? pushState.subscribed
+                ? 'Cooking, cleaning, and duty reminders will appear in your phone notification bar even when the app is closed.'
+                : 'Tap "Turn On Alerts" once and allow permission to receive cooking, cleaning, and duty alerts directly in your phone notification bar.'
+              : 'Open Anbin Illam in Chrome (Android) or add it to your Home Screen (iPhone) to enable notification alerts.'}
+          </p>
+          {pushState.statusText && (
+            <Alert tone={pushState.isError ? 'error' : 'success'}>
+              {pushState.statusText}
+            </Alert>
+          )}
         </div>
-      </Card>
+      </Modal>
+
+      <Modal
+        open={appUpdateModalOpen}
+        onClose={() => setAppUpdateModalOpen(false)}
+        title="App Update"
+        centered
+        compact
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setAppUpdateModalOpen(false)}
+            >
+              Close
+            </Button>
+            {updateState.availableVersion ? (
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                disabled={updateState.updating}
+                onClick={handleApplyUpdate}
+              >
+                {updateState.updating ? 'Updating...' : 'Update Now'}
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                disabled={updateState.checking || updateState.updating}
+                onClick={handleCheckForUpdate}
+              >
+                {updateState.checking ? 'Checking...' : 'Check for Updates'}
+              </Button>
+            )}
+          </>
+        }
+      >
+        <div className="stack-sm">
+          <div className="row-wrap" style={{ gap: '0.5rem' }}>
+            <Badge tone={updateState.availableVersion ? 'warning' : 'success'}>
+              {updateState.availableVersion ? 'Update Available' : 'Installed'}
+            </Badge>
+            <span className="field-hint" style={{ margin: 0 }}>
+              Build: {formatBuildLabel()}
+            </span>
+          </div>
+          <p className="field-hint" style={{ margin: 0, lineHeight: 1.55 }}>
+            No need to rescan QR or reinstall. Tap Check for Updates or Update Now to load the
+            latest features directly on this device.
+          </p>
+          {updateState.statusText && (
+            <Alert tone={updateState.availableVersion ? 'warning' : 'info'}>
+              {updateState.statusText}
+            </Alert>
+          )}
+        </div>
+      </Modal>
+
+      <Modal
+        open={complaintModalOpen}
+        onClose={() => setComplaintModalOpen(false)}
+        title="Complaint Box"
+        centered
+        compact
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setComplaintModalOpen(false)}
+            >
+              Close
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                setComplaintModalOpen(false)
+                navigate('/complaints')
+              }}
+            >
+              {isAdmin ? 'Open Inbox' : 'Write Complaint'}
+            </Button>
+          </>
+        }
+      >
+        <div className="stack-sm">
+          <div className="row-wrap" style={{ gap: '0.5rem' }}>
+            <Badge tone="info">Private · Admin Only</Badge>
+          </div>
+          <p className="field-hint" style={{ margin: 0, lineHeight: 1.55 }}>
+            {isAdmin
+              ? 'View, update status, add private notes, or delete complaints submitted by members. Only Admin can access this inbox.'
+              : 'Send a confidential complaint directly to the Admin (with optional anonymous mode). No other member or Finance Manager can read it.'}
+          </p>
+        </div>
+      </Modal>
 
       <Card noPadding>
         <div className="mobile-profile-list">
