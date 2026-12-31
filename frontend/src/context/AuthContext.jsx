@@ -91,6 +91,16 @@ export function AuthProvider({ children }) {
     return response.user
   }, [])
 
+  const applyLoginResponse = useCallback((response) => {
+    setStoredToken(response.token)
+    setStoredUser(response.user)
+    setUser(response.user)
+    if (!response.user?.memberId) {
+      setUnreadCount(0)
+    }
+    return response.user
+  }, [])
+
   const logout = useCallback(() => {
     setStoredToken(null)
     setUser(null)
@@ -170,9 +180,10 @@ export function AuthProvider({ children }) {
       isFinanceManager: Boolean(user?.financeManager),
       canManageFinance: user?.role === 'ADMIN' || Boolean(user?.financeManager),
       login,
+      applyLoginResponse,
       logout,
     }),
-    [user, loading, unreadCount, setUserProfile, refreshUnreadCount, loadSession, login, logout]
+    [user, loading, unreadCount, setUserProfile, refreshUnreadCount, loadSession, login, applyLoginResponse, logout]
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

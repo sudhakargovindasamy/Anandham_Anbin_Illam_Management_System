@@ -12,7 +12,7 @@ import { PhotoCropModal } from '../components/PhotoCropModal'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { useAuth } from '../hooks/useAuth'
 import { useTheme } from '../context/ThemeContext'
-import { authApi, pushApi } from '../services/api'
+import { authApi, passkeyApi, pushApi } from '../services/api'
 import { formatApiError } from '../services/apiClient'
 import { applyAppUpdate, checkRemoteAppVersion, formatBuildLabel } from '../utils/appUpdate'
 import { validateImageFile } from '../utils/image'
@@ -22,6 +22,12 @@ import {
   subscribeToPhonePush,
   unsubscribeFromPhonePush,
 } from '../utils/push'
+import {
+  isPlatformBiometricAvailable,
+  markLocalPasskey,
+  registerPasskey,
+  saveLastUsername,
+} from '../utils/webauthn'
 
 function ProfileLinkRow({ to, icon, title, subtitle, badge, onClick }) {
   return (
@@ -60,6 +66,30 @@ export function ProfilePage() {
   const [phoneAlertsModalOpen, setPhoneAlertsModalOpen] = useState(false)
   const [appUpdateModalOpen, setAppUpdateModalOpen] = useState(false)
   const [complaintModalOpen, setComplaintModalOpen] = useState(false)
+  const [bioModalOpen, setBioModalOpen] = useState(false)
+  const [bioState, setBioState] = useState({
+    supported: false,
+    devices: [],
+    busy: false,
+    statusText: '',
+    isError: false,
+  })
+
+  useEffect(() => {
+    let active = true
+    Promise.all([
+      isPlatformBiometricAvailable().catch(() => false),
+      passkeyApi.status().catch(() => []),
+    ]).then(([supported, devices]) => {
+      if (!active) return
+      const list = Array.isArray(devices) ? devices : []
+      markLocalPasskey(list.length > 0)
+      setBioState((prev) => ({ ...prev, supported: Boolean(supported), devices: list }))
+    })
+    return () => {
+      active = false
+    }
+  }, [])
   const [updateState, setUpdateState] = useState({
     checking: false,
     updating: false,
@@ -247,6 +277,53 @@ export function ProfilePage() {
     }
   }
 
+  const handleEnableBiometrics = async () => {
+    setBioState((prev) => ({ ...prev, busy: true, statusText: '', isError: false }))
+    try {
+      await registerPasskey()
+      if (user?.username) saveLastUsername(user.username)
+      const list = await passkeyApi.status()
+      setBioState((prev) => ({
+        ...prev,
+        devices: Array.isArray(list) ? list : [],
+        busy: false,
+        statusText: 'Face / Fingerprint Unlock enabled! Next time your session expires, tap Unlock on the Login screen.',
+        isError: false,
+      }))
+    } catch (err) {
+      setBioState((prev) => ({
+        ...prev,
+        busy: false,
+        statusText: formatApiError(err, 'Unable to enable Face / Fingerprint unlock.'),
+        isError: true,
+      }))
+    }
+  }
+
+  const handleRemoveBiometric = async (id) => {
+    setBioState((prev) => ({ ...prev, busy: true, statusText: '', isError: false }))
+    try {
+      await passkeyApi.remove(id)
+      const list = await passkeyApi.status()
+      const next = Array.isArray(list) ? list : []
+      markLocalPasskey(next.length > 0)
+      setBioState((prev) => ({
+        ...prev,
+        devices: next,
+        busy: false,
+        statusText: 'Device biometric unlock removed.',
+        isError: false,
+      }))
+    } catch (err) {
+      setBioState((prev) => ({
+        ...prev,
+        busy: false,
+        statusText: formatApiError(err, 'Unable to remove device.'),
+        isError: true,
+      }))
+    }
+  }
+
   return (
     <div className="stack-lg page-narrow">
       <div className="page-header">
@@ -425,6 +502,34 @@ export function ProfilePage() {
             type="button"
             className="mobile-profile-link mobile-profile-toggle"
             aria-haspopup="dialog"
+            aria-expanded={bioModalOpen}
+            onClick={() => setBioModalOpen(true)}
+          >
+            <div className="mobile-profile-link-main">
+              <span className="mobile-profile-link-icon" aria-hidden="true">
+                <Icon name="fingerprint" size={18} />
+              </span>
+              <div style={{ minWidth: 0 }}>
+                <div className="mobile-profile-link-title">Face / Fingerprint Lock</div>
+                <div className="mobile-profile-link-sub">
+                  {bioState.devices.length > 0
+                    ? `${bioState.devices.length} device(s) registered`
+                    : 'Unlock without typing ID & password'}
+                </div>
+              </div>
+            </div>
+            <div className="row-wrap" style={{ gap: '0.45rem', flexShrink: 0 }}>
+              <Badge tone={bioState.devices.length > 0 ? 'success' : 'neutral'}>
+                {bioState.devices.length > 0 ? 'ON' : 'OFF'}
+              </Badge>
+              <Icon name="chevronRight" size={16} />
+            </div>
+          </button>
+
+          <button
+            type="button"
+            className="mobile-profile-link mobile-profile-toggle"
+            aria-haspopup="dialog"
             aria-expanded={appUpdateModalOpen}
             onClick={() => setAppUpdateModalOpen(true)}
           >
@@ -471,6 +576,84 @@ export function ProfilePage() {
           </button>
         </div>
       </Card>
+
+      <Modal
+        open={bioModalOpen}
+        onClose={() => setBioModalOpen(false)}
+        title="Face / Fingerprint Unlock"
+        centered
+        compact
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setBioModalOpen(false)}
+            >
+              Close
+            </Button>
+            {bioState.supported && (
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                disabled={bioState.busy}
+                onClick={handleEnableBiometrics}
+              >
+                {bioState.busy ? 'Scanning...' : 'Add This Device'}
+              </Button>
+            )}
+          </>
+        }
+      >
+        <div className="stack-sm">
+          <div className="row-wrap" style={{ gap: '0.5rem' }}>
+            <Badge tone={bioState.devices.length > 0 ? 'success' : 'neutral'}>
+              {bioState.devices.length > 0 ? 'Biometric ON' : 'Not Set Up'}
+            </Badge>
+          </div>
+          <p className="field-hint" style={{ margin: 0, lineHeight: 1.55 }}>
+            {bioState.supported
+              ? 'Uses your device Face Unlock / Face ID / Fingerprint (your browser calls this a Passkey; zero face photos are saved on our server). Tap Add This Device once to unlock quickly without typing your password.'
+              : 'Hardware Face / Fingerprint unlock requires HTTPS (or localhost) on a supported phone/browser.'}
+          </p>
+          {bioState.statusText && (
+            <Alert tone={bioState.isError ? 'error' : 'success'}>{bioState.statusText}</Alert>
+          )}
+          {bioState.devices.length > 0 && (
+            <div className="stack-sm" style={{ marginTop: '0.35rem' }}>
+              {bioState.devices.map((dev) => (
+                <div
+                  key={dev.id}
+                  className="row-between"
+                  style={{
+                    border: '1px solid var(--color-border)',
+                    borderRadius: '10px',
+                    padding: '0.55rem 0.75rem',
+                    gap: '0.5rem',
+                  }}
+                >
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontWeight: 700, fontSize: 'var(--text-sm)' }}>
+                      {dev.deviceLabel || 'Registered Device'}
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="danger"
+                    size="sm"
+                    disabled={bioState.busy}
+                    onClick={() => handleRemoveBiometric(dev.id)}
+                  >
+                    Remove
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </Modal>
 
       <Modal
         open={phoneAlertsModalOpen}

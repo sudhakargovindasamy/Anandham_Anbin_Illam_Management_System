@@ -7,13 +7,20 @@ import { useTheme } from '../context/ThemeContext'
 import { useAuth } from '../hooks/useAuth'
 import { authApi } from '../services/api'
 import { formatApiError, warmUpBackend } from '../services/apiClient'
+import {
+  getLastUsername,
+  hasLocalPasskeyFlag,
+  isPlatformBiometricAvailable,
+  saveLastUsername,
+  unlockWithPasskey,
+} from '../utils/webauthn'
 import '../styles/login-porcelain.css'
 
 const DIAL_DETENTS = [0, 1, 2, 3, 4, 5, 6, 7]
 const PHONE_REGEX = /^\+?[0-9][0-9\s-]{7,19}$/
 
 export function LoginPage() {
-  const { isAuthenticated, user, login, logout, setUserProfile } = useAuth()
+  const { isAuthenticated, user, login, applyLoginResponse, logout, setUserProfile } = useAuth()
   const { isDark, toggleTheme } = useTheme()
   const navigate = useNavigate()
   const redirectTo = '/'
@@ -23,8 +30,20 @@ export function LoginPage() {
   const slabRef = useRef(null)
 
   const [mode, setMode] = useState('signin')
-  const [username, setUsername] = useState('')
+  const [username, setUsername] = useState(() => getLastUsername())
   const [password, setPassword] = useState('')
+  const [bioReady, setBioReady] = useState(false)
+  const [bioBusy, setBioBusy] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    isPlatformBiometricAvailable().then((ok) => {
+      if (active) setBioReady(Boolean(ok))
+    })
+    return () => {
+      active = false
+    }
+  }, [])
 
   const [fullName, setFullName] = useState('')
   const [phoneNumber, setPhoneNumber] = useState('')
@@ -216,6 +235,7 @@ export function LoginPage() {
     setSubmitting(true)
     try {
       const loggedInUser = await login({ username: trimmedUsername, password })
+      saveLastUsername(loggedInUser?.username || trimmedUsername)
       if (loggedInUser?.mustChangePassword) {
         setCurrentPassword(password)
         setNewPassword('')
@@ -265,6 +285,28 @@ export function LoginPage() {
       setError(formatApiError(err, 'Unable to change password'))
     } finally {
       setSubmitting(false)
+    }
+  }
+
+  const handleBiometricUnlock = async () => {
+    setError('')
+    setSuccessMsg('')
+    setBioBusy(true)
+    try {
+      const response = await unlockWithPasskey(username)
+      const loggedInUser = applyLoginResponse(response)
+      if (loggedInUser?.mustChangePassword) {
+        setCurrentPassword('Password@123')
+        setNewPassword('')
+        setConfirmPassword('')
+        setSuccessMsg('First-time sign in: please set your new password to continue.')
+        return
+      }
+      navigate(redirectTo, { replace: true })
+    } catch (err) {
+      setError(formatApiError(err, 'Face / Fingerprint unlock failed. Use password to sign in.'))
+    } finally {
+      setBioBusy(false)
     }
   }
 
@@ -640,7 +682,7 @@ export function LoginPage() {
                   : '')}
           </p>
 
-          <button type="submit" className="porcelain-submit" disabled={submitting}>
+          <button type="submit" className="porcelain-submit" disabled={submitting || bioBusy}>
             {submitting
               ? isSignUp
                 ? 'Sending Request...'
@@ -649,6 +691,33 @@ export function LoginPage() {
                 ? 'Request'
                 : 'Sign In'}
           </button>
+
+          {!isSignUp && bioReady && (hasLocalPasskeyFlag() || Boolean(getLastUsername())) && (
+            <button
+              type="button"
+              disabled={submitting || bioBusy}
+              onClick={handleBiometricUnlock}
+              style={{
+                marginTop: '0.65rem',
+                width: '100%',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '0.5rem',
+                padding: '0.72rem 1rem',
+                borderRadius: '14px',
+                border: '1px solid var(--porcelain-slab-border)',
+                background: 'var(--porcelain-cap-bg)',
+                color: 'var(--porcelain-ink)',
+                fontWeight: 700,
+                fontSize: '0.92rem',
+                cursor: 'pointer',
+              }}
+            >
+              <Icon name="fingerprint" size={18} />
+              <span>{bioBusy ? 'Verifying Biometrics...' : 'Unlock with Face / Fingerprint'}</span>
+            </button>
+          )}
         </form>
         )}
 
