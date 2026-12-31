@@ -48,21 +48,25 @@ class RapidOcrAdapter:
                 if self._engine is None:
                     from rapidocr_onnxruntime import RapidOCR
 
+                    threads = max(1, int(os.getenv("OCR_THREADS", "1")))
                     try:
                         self._engine = RapidOCR(
                             det_use_cuda=False,
                             cls_use_cuda=False,
                             rec_use_cuda=False,
-                            intra_op_num_threads=1,
+                            intra_op_num_threads=threads,
                             inter_op_num_threads=1,
                         )
                     except TypeError:
                         self._engine = RapidOCR()
         return self._engine
 
-    def run(self, image: np.ndarray) -> list[OcrLineToken]:
+    def run(self, image: np.ndarray, use_cls: bool = False) -> list[OcrLineToken]:
         engine = self._get_engine()
-        result, _ = engine(image)
+        try:
+            result, _ = engine(image, use_cls=use_cls)
+        except TypeError:
+            result, _ = engine(image)
         if not result:
             return []
         tokens: list[OcrLineToken] = []
@@ -320,6 +324,8 @@ class OcrOrchestrator:
 
         warnings: list[str] = []
         max_dim = max(800, min(2000, int(os.getenv("OCR_MAX_DIM", "1600"))))
+        # Decide portrait vs landscape from ORIGINAL uncropped photo (ROI crop can make a sideways bill nearly square!).
+        orig_is_landscape = image_bgr.shape[1] > image_bgr.shape[0] * 1.10
         cropped, was_cropped = detect_receipt_roi(image_bgr)
         if was_cropped:
             work = resize_for_ocr(cropped, max_dim=max_dim, min_dim=720)
@@ -327,10 +333,7 @@ class OcrOrchestrator:
             work = resize_for_ocr(image_bgr, max_dim=max_dim, min_dim=720)
 
         stamp_score = detect_purple_stamp_score(work)
-        # For portrait photos test 0° first; for landscape photos test 270°/90° first to skip wasted 0° pass.
-        candidate_angles = [0, 180, 90, 270]
-        if work.shape[1] > work.shape[0] * 1.15:
-            candidate_angles = [270, 90, 0, 180]
+        candidate_angles = [270, 90, 0, 180] if orig_is_landscape else [0, 180, 90, 270]
 
         best_angle = 0
         best_score = -1.0
@@ -345,8 +348,9 @@ class OcrOrchestrator:
                 if (mode == "handwriting" or stamp_score >= 0.008)
                 else enhance_for_printed_ocr(rotated)
             )
-            tokens = self.rapid.run(prepared)
+            tokens = self.rapid.run(prepared, use_cls=False)
             score, horiz_ratio, polarity = orientation_metrics(tokens, rotated.shape[0])
+            avg_conf = (sum(t.confidence for t in tokens) / len(tokens)) if tokens else 0.0
             if score > best_score:
                 best_score = score
                 best_angle = angle
@@ -359,8 +363,11 @@ class OcrOrchestrator:
             # Confident upright horizontal stamped/handwritten bill -> skip remaining rotations.
             if horiz_ratio >= 0.80 and stamp_score >= 0.008 and polarity >= 1 and len(tokens) >= 5:
                 break
+            # Clearly horizontal, high-confidence text page (e.g., non-bill document) -> skip wasted 90/180/270 retries.
+            if horiz_ratio >= 0.85 and polarity >= 0 and avg_conf >= 0.88 and len(tokens) >= 18:
+                break
 
-        # Apply fine deskew + alternate preprocessing only if initial score is weak.
+        # Apply fine deskew + line classifier + alternate preprocessing only if initial score is weak.
         if best_score < 220.0:
             deskewed = deskew_image(best_img)
             alt_prepared = (
@@ -368,7 +375,7 @@ class OcrOrchestrator:
                 if (mode == "handwriting" or stamp_score >= 0.008)
                 else enhance_for_printed_ocr(deskewed)
             )
-            alt_tokens = self.rapid.run(alt_prepared)
+            alt_tokens = self.rapid.run(alt_prepared, use_cls=True)
             alt_score = score_ocr_result(alt_tokens, deskewed.shape[0])
             if alt_score > best_score * 1.08:
                 best_tokens = alt_tokens

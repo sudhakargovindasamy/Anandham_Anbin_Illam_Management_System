@@ -796,7 +796,7 @@ export function BillingPage() {
                 <span className="spinner" aria-hidden="true" />
                 <span>
                   {ocrScanning
-                    ? 'Scanning receipt (auto-wakes OCR if idle, may take ~30–60s)...'
+                    ? 'Scanning receipt (typically 5–15s; ~30s if OCR is waking up)...'
                     : 'Compressing receipt image...'}
                 </span>
               </div>
