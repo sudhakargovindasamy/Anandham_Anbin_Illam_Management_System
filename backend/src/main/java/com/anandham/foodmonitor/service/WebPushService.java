@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.Security;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import nl.martijndwars.webpush.Notification;
 import nl.martijndwars.webpush.PushService;
 import org.apache.http.HttpResponse;
@@ -16,6 +17,7 @@ import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -80,10 +82,20 @@ public class WebPushService {
 
     @Transactional
     public void subscribe(User user, PushSubscriptionRequest request) {
-        PushSubscription sub = subscriptionRepository.findByEndpoint(request.endpoint().trim())
-                .orElseGet(PushSubscription::new);
-        sub.setUser(user);
-        sub.setEndpoint(request.endpoint().trim());
+        String normalizedEndpoint = request.endpoint().trim();
+        Optional<PushSubscription> existingOpt = subscriptionRepository.findByEndpoint(normalizedEndpoint);
+        PushSubscription sub;
+        if (existingOpt.isPresent()) {
+            sub = existingOpt.get();
+            if (!sub.getUser().getId().equals(user.getId())) {
+                throw new AccessDeniedException(
+                        "Push subscription endpoint is already registered to another user.");
+            }
+        } else {
+            sub = new PushSubscription();
+            sub.setUser(user);
+            sub.setEndpoint(normalizedEndpoint);
+        }
         sub.setP256dh(request.p256dh().trim());
         sub.setAuth(request.auth().trim());
         String ua = request.userAgent();
