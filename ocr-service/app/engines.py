@@ -395,13 +395,21 @@ class OcrOrchestrator:
         image_bgr: np.ndarray,
         rotation_deg: int,
         mode: str = "auto",
+        skew_angle_deg: float = 0.0,
     ) -> tuple[list[OcrLineToken], ReceiptType, bool]:
         """Re-run OCR once after deskewing when extracted line items do not sum to receipt total."""
         max_dim = max(800, min(2000, int(os.getenv("OCR_MAX_DIM", "1600"))))
         cropped, was_cropped = detect_receipt_roi(image_bgr)
         work = resize_for_ocr(cropped if was_cropped else image_bgr, max_dim=max_dim, min_dim=720)
         rotated = rotate_image(work, rotation_deg)
-        deskewed = deskew_image(rotated)
+        if abs(skew_angle_deg) >= 0.4 and abs(skew_angle_deg) <= 12.0:
+            h, w = rotated.shape[:2]
+            mat = cv2.getRotationMatrix2D((w // 2, h // 2), skew_angle_deg, 1.0)
+            deskewed = cv2.warpAffine(
+                rotated, mat, (w, h), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE
+            )
+        else:
+            deskewed = deskew_image(rotated)
         stamp_score = detect_purple_stamp_score(deskewed)
         prepared = (
             deskewed

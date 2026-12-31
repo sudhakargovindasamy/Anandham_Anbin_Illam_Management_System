@@ -10,7 +10,7 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.engines import OcrOrchestrator
-from app.parser import parse_receipt
+from app.parser import estimate_skew_from_tokens, parse_receipt
 from app.preprocessing import load_image_from_bytes
 from app.schemas import OcrHealthResponse, OcrScanResponse
 
@@ -112,8 +112,9 @@ async def scan_receipt(
     orig_gap = _sum_gap(parsed)
     if orig_gap is not None and orig_gap > 1.5:
         try:
+            detected_skew = estimate_skew_from_tokens(tokens)
             retry_tokens, retry_type, retry_hw = await anyio.to_thread.run_sync(
-                orchestrator.rescan_deskewed, image_bgr, rotation_deg, mode
+                orchestrator.rescan_deskewed, image_bgr, rotation_deg, mode, detected_skew
             )
             retry_parsed = parse_receipt(retry_tokens, retry_type)
             retry_gap = _sum_gap(retry_parsed)

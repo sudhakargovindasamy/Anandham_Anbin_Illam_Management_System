@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
 from datetime import datetime
@@ -143,24 +144,64 @@ class BoxLine:
         return max(1.0, self.y_max - self.y_min)
 
 
-def group_tokens_into_rows(tokens: Iterable[OcrLineToken]) -> list[list[BoxLine]]:
-    """Cluster OCR boxes into reading-order visual rows using bbox Y-overlap."""
-    items: list[BoxLine] = []
+def estimate_skew_from_tokens(tokens: Iterable[OcrLineToken], max_deg: float = 12.0) -> float:
+    """Estimate receipt text-line tilt angle (degrees) directly from OCR token bounding boxes."""
+    angles: list[float] = []
     for t in tokens:
+        if not t.bbox or len(t.bbox) < 4 or len((t.text or "").strip()) < 3:
+            continue
+        p0, p1 = t.bbox[0], t.bbox[1]
+        dx = float(p1[0]) - float(p0[0])
+        dy = float(p1[1]) - float(p0[1])
+        seg_len = math.hypot(dx, dy)
+        if seg_len < 30.0:
+            continue
+        ang = math.degrees(math.atan2(dy, dx))
+        if abs(ang) <= max_deg:
+            angles.append(ang)
+    if len(angles) < 3:
+        return 0.0
+    angles.sort()
+    mid = len(angles) // 2
+    median = angles[mid] if len(angles) % 2 == 1 else (angles[mid - 1] + angles[mid]) / 2.0
+    return float(median) if abs(median) >= 0.4 else 0.0
+
+
+def group_tokens_into_rows(tokens: Iterable[OcrLineToken]) -> list[list[BoxLine]]:
+    """Cluster OCR boxes into reading-order visual rows using bbox-deskewed Y-overlap.
+
+    Virtually de-rotates token coordinates using the median angle of detected text boxes
+    so tilted phone photos align left-side item names with right-side prices on the same row.
+    """
+    token_list = list(tokens)
+    skew_deg = estimate_skew_from_tokens(token_list)
+    cos_a = math.cos(math.radians(-skew_deg))
+    sin_a = math.sin(math.radians(-skew_deg))
+
+    items: list[BoxLine] = []
+    for t in token_list:
         text = (t.text or "").strip()
         if not text:
             continue
         if t.bbox and len(t.bbox) >= 4:
-            xs = [pt[0] for pt in t.bbox]
-            ys = [pt[1] for pt in t.bbox]
+            if abs(skew_deg) >= 0.4:
+                rot_pts = [
+                    (float(pt[0]) * cos_a - float(pt[1]) * sin_a, float(pt[0]) * sin_a + float(pt[1]) * cos_a)
+                    for pt in t.bbox
+                ]
+                xs = [p[0] for p in rot_pts]
+                ys = [p[1] for p in rot_pts]
+            else:
+                xs = [float(pt[0]) for pt in t.bbox]
+                ys = [float(pt[1]) for pt in t.bbox]
             items.append(
                 BoxLine(
                     text=text,
                     confidence=float(t.confidence),
-                    x_min=float(min(xs)),
-                    y_min=float(min(ys)),
-                    x_max=float(max(xs)),
-                    y_max=float(max(ys)),
+                    x_min=min(xs),
+                    y_min=min(ys),
+                    x_max=max(xs),
+                    y_max=max(ys),
                 )
             )
         else:
@@ -606,7 +647,14 @@ def _extract_table_items(rows: list[list[BoxLine]]) -> list[ExtractedLineItem]:
         r"card\s*payment|upi\s*ref|paid\s*via|authorized|signature|e\.\s*&\s*o\.e|subject\s*to|thank\s*you)",
         re.IGNORECASE,
     )
-    noise_re = re.compile(r"^(?:7?\s*mrp|i?\s*mrp|price|unit\s*price|hsn\s*:?\s*\d[\d.]*|s\.?\s*no)", re.IGNORECASE)
+    noise_re = re.compile(
+        r"^(?:7?\s*mrp|i?\s*mrp|price|unit\s*price|(?:hsn|sac|sku|ean|barcode)\s*(?:no\.?|code)?\s*[:.\-]?\s*[\w.\-/]*|s\.?\s*no)$",
+        re.IGNORECASE,
+    )
+    meta_prefix_re = re.compile(
+        r"^(?:hsn|sac|sku|ean|barcode|item\s*code)\s*(?:no\.?|code)?\s*[:.\-]?\s*[\d.\-/]+\s*",
+        re.IGNORECASE,
+    )
 
     header_idx = -1
     for i, row in enumerate(rows):
@@ -621,6 +669,7 @@ def _extract_table_items(rows: list[list[BoxLine]]) -> list[ExtractedLineItem]:
     # Match numeric token (allowing trailing GST % glued onto rate like "49.505%" or "33.000%").
     num_token_re = re.compile(r"^[(\[]?[0-9][0-9,]*(?:\.[0-9]{1,3})?%?[)\]]?$")
     pending_nums: list[tuple[list[float], bool, float]] = []
+    pending_names: list[tuple[str, float]] = []
 
     def _split_trailing_nums(line_text: str) -> tuple[str, list[float], bool]:
         flat_tokens = line_text.split()
@@ -691,8 +740,8 @@ def _extract_table_items(rows: list[list[BoxLine]]) -> list[ExtractedLineItem]:
         if re.match(r"^[\d.]+\s*$", txt):
             continue
 
-        # Handle merged HSN + next item OR tilted orphan prices (e.g., "HSN:04051000 .21 33.000% 39.93").
-        txt = re.sub(r"^HSN\s*[:.]?\s*[\d.\-]+\s*", "", txt, flags=re.IGNORECASE).strip()
+        # Handle merged metadata prefixes (HSN/SAC/SKU/EAN/Barcode) on item rows or tilted orphan prices.
+        txt = meta_prefix_re.sub("", txt).strip()
         if not txt:
             continue
         if noise_re.match(txt):
@@ -703,9 +752,15 @@ def _extract_table_items(rows: list[list[BoxLine]]) -> list[ExtractedLineItem]:
         is_numbered_row = bool(re.match(r"^\d{1,2}\s+[A-Za-z]", name))
         name_no_sno = re.sub(r"^\d{1,2}\s+(?=[A-Za-z])", "", name).strip()
 
-        # Orphan numeric row shifted up by slight receipt skew -> save for the next item-name-only row.
+        # Orphan numeric row shifted by tilt: pair with waiting numbered name (opposite tilt) or save for next name.
         if nums and (len(name_no_sno) < 2 or not re.search(r"[A-Za-z]{2,}", name_no_sno)):
-            pending_nums.append((nums, has_gst_pct, conf))
+            if pending_names:
+                p_name, p_conf = pending_names.pop(0)
+                built = _build_item(p_name, nums, has_gst_pct, min(conf, p_conf))
+                if built is not None:
+                    items.append(built)
+            else:
+                pending_nums.append((nums, has_gst_pct, conf))
             continue
 
         # Item-name-only row matching previously skewed orphan numbers -> pair them!
@@ -714,6 +769,11 @@ def _extract_table_items(rows: list[list[BoxLine]]) -> list[ExtractedLineItem]:
             built = _build_item(name_no_sno, p_nums, p_gst, min(conf, p_conf))
             if built is not None:
                 items.append(built)
+            continue
+
+        # Numbered item row with missing prices (opposite tilt: name above, prices shifted down) -> queue name.
+        if not nums and is_numbered_row and name_no_sno and re.search(r"[A-Za-z]{2,}", name_no_sno):
+            pending_names.append((name_no_sno, conf))
             continue
 
         # Pure wrapped description line (no numbers, not a new numbered row) -> attach to previous item name.

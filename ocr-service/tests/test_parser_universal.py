@@ -228,6 +228,64 @@ def test_provision_store_and_dairy_stop_rules():
     assert len(dairy["items"]) == 2
 
 
+def test_tilted_receipt_virtual_bbox_deskew_aligns_prices():
+    import math
+
+    angle = math.radians(4.5)  # 4.5 deg phone tilt across a generic supermarket bill
+    cos_a, sin_a = math.cos(angle), math.sin(angle)
+
+    def rot_box(x0, y0, w, h):
+        pts = [(x0, y0), (x0 + w, y0), (x0 + w, y0 + h), (x0, y0 + h)]
+        return [[px * cos_a - py * sin_a, px * sin_a + py * cos_a] for px, py in pts]
+
+    # Split left-side names and right-side prices into separate tilted tokens!
+    rows_spec = [
+        ("METRO FRESH SUPERMARKET", None),
+        ("TAX INVOICE", None),
+        ("Date: 31/12/2026", None),
+        ("Item", "Qty Rate Amount"),
+        ("1 Rice Bag 5kg", "1 320.00 320.00"),
+        ("2 Cooking Oil 1L", "2 145.00 290.00"),
+        ("3 Tomato Country", "1 40.00 40.00"),
+        ("Total", "650.00"),
+    ]
+    tokens = []
+    for idx, (left, right) in enumerate(rows_spec):
+        y = idx * 28.0
+        tokens.append(OcrLineToken(text=left, confidence=0.96, bbox=rot_box(20.0, y, 220.0, 18.0)))
+        if right:
+            tokens.append(OcrLineToken(text=right, confidence=0.96, bbox=rot_box(360.0, y, 160.0, 18.0)))
+
+    parsed = parse_receipt(tokens, "PRINTED")
+    assert parsed["isBill"] is True
+    assert parsed["totalAmount"].value == "650.00"
+    assert len(parsed["items"]) == 3
+    assert round(sum(i.amount for i in parsed["items"] if i.amount is not None), 2) == 650.00
+
+
+def test_opposite_tilt_pending_name_and_sac_sku_prefix():
+    parsed = parse_receipt(
+        make_tokens(
+            [
+                "CITY HARDWARE & STORES",
+                "TAX INVOICE",
+                "Date: 31/12/2026",
+                "S.No Item Qty Rate Amount",
+                "1 Soap Pack",
+                "SKU:9912 2 45.00 90.00",
+                "2 Dish Wash Gel",
+                "SAC:3402 1 110.00 110.00",
+                "Total 200.00",
+            ]
+        ),
+        "PRINTED",
+    )
+    assert parsed["isBill"] is True
+    assert parsed["totalAmount"].value == "200.00"
+    assert len(parsed["items"]) == 2
+    assert round(sum(i.amount for i in parsed["items"] if i.amount is not None), 2) == 200.00
+
+
 if __name__ == "__main__":
     tests = [
         test_dmart_style_comma_total_and_total_items_guard,
@@ -238,6 +296,8 @@ if __name__ == "__main__":
         test_zepto_online_invoice,
         test_tneb_electricity_bill,
         test_provision_store_and_dairy_stop_rules,
+        test_tilted_receipt_virtual_bbox_deskew_aligns_prices,
+        test_opposite_tilt_pending_name_and_sac_sku_prefix,
     ]
     for fn in tests:
         fn()
