@@ -52,7 +52,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         String path = request.getRequestURI();
         int limit;
         long windowMs;
-        if ("/api/auth/login".equals(path) || "/api/auth/passkey/login/verify".equals(path)) {
+        if ("/api/auth/login".equals(path)) {
             limit = LOGIN_MAX_REQUESTS;
             windowMs = LOGIN_WINDOW_MS;
         } else if ("/api/auth/signup-request".equals(path)) {

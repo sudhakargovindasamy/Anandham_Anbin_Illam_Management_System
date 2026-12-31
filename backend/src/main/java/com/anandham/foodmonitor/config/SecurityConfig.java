@@ -80,9 +80,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(HttpMethod.POST,
                                 "/api/auth/login",
-                                "/api/auth/signup-request",
-                                "/api/auth/passkey/login/options",
-                                "/api/auth/passkey/login/verify").permitAll()
+                                "/api/auth/signup-request").permitAll()
                         .requestMatchers("/error", "/actuator/health").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").hasRole("ADMIN")
                         .requestMatchers("/actuator/**").hasRole("ADMIN")

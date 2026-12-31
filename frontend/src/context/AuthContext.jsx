@@ -1,33 +1,13 @@
 import { createContext, useCallback, useEffect, useMemo, useState } from 'react'
 import { authApi, notificationsApi } from '../services/api'
 import { getStoredToken, getStoredUser, setStoredToken, setStoredUser } from '../services/apiClient'
-import {
-  clearBiometricSessionUnlocked,
-  hasLocalPasskeyFlag,
-  isBiometricSessionUnlocked,
-  isMobileOrStandalone,
-  markBiometricSessionUnlocked,
-} from '../utils/webauthn'
 
 export const AuthContext = createContext(null)
 
-function shouldRequireBiometricReunlock() {
-  return Boolean(
-    getStoredToken() &&
-      hasLocalPasskeyFlag() &&
-      isMobileOrStandalone() &&
-      !isBiometricSessionUnlocked()
-  )
-}
-
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() =>
-    getStoredToken() && !shouldRequireBiometricReunlock() ? getStoredUser() : null
-  )
+  const [user, setUser] = useState(() => (getStoredToken() ? getStoredUser() : null))
   const [unreadCount, setUnreadCount] = useState(0)
-  const [loading, setLoading] = useState(
-    () => Boolean(getStoredToken()) && !shouldRequireBiometricReunlock() && !getStoredUser()
-  )
+  const [loading, setLoading] = useState(() => Boolean(getStoredToken()) && !getStoredUser())
 
   const refreshUnreadCount = useCallback(async (profile) => {
     const activeUser = profile || user
@@ -46,13 +26,6 @@ export function AuthProvider({ children }) {
   const loadSession = useCallback(async () => {
     const token = getStoredToken()
     if (!token) {
-      setUser(null)
-      setUnreadCount(0)
-      setLoading(false)
-      return
-    }
-    if (shouldRequireBiometricReunlock()) {
-      setStoredToken(null)
       setUser(null)
       setUnreadCount(0)
       setLoading(false)
@@ -111,18 +84,6 @@ export function AuthProvider({ children }) {
     const response = await authApi.login(credentials)
     setStoredToken(response.token)
     setStoredUser(response.user)
-    markBiometricSessionUnlocked()
-    setUser(response.user)
-    if (!response.user?.memberId) {
-      setUnreadCount(0)
-    }
-    return response.user
-  }, [])
-
-  const applyLoginResponse = useCallback((response) => {
-    setStoredToken(response.token)
-    setStoredUser(response.user)
-    markBiometricSessionUnlocked()
     setUser(response.user)
     if (!response.user?.memberId) {
       setUnreadCount(0)
@@ -131,7 +92,6 @@ export function AuthProvider({ children }) {
   }, [])
 
   const logout = useCallback(() => {
-    clearBiometricSessionUnlocked()
     setStoredToken(null)
     setUser(null)
     setUnreadCount(0)
@@ -210,10 +170,9 @@ export function AuthProvider({ children }) {
       isFinanceManager: Boolean(user?.financeManager),
       canManageFinance: user?.role === 'ADMIN' || Boolean(user?.financeManager),
       login,
-      applyLoginResponse,
       logout,
     }),
-    [user, loading, unreadCount, setUserProfile, refreshUnreadCount, loadSession, login, applyLoginResponse, logout]
+    [user, loading, unreadCount, setUserProfile, refreshUnreadCount, loadSession, login, logout]
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

@@ -339,30 +339,3 @@ export const complaintsApi = {
       method: 'DELETE',
     }),
 }
-
-export const passkeyApi = {
-  status: () => apiRequest('/api/auth/passkey/status'),
-  registerOptions: () =>
-    apiRequest('/api/auth/passkey/register/options', {
-      method: 'POST',
-    }),
-  registerVerify: (payload) =>
-    apiRequest('/api/auth/passkey/register/verify', {
-      method: 'POST',
-      body: payload,
-    }),
-  remove: (id) =>
-    apiRequest(`/api/auth/passkey/${id}`, {
-      method: 'DELETE',
-    }),
-  loginOptions: (username) =>
-    apiRequest('/api/auth/passkey/login/options', {
-      method: 'POST',
-      body: username ? { username } : {},
-    }),
-  loginVerify: (payload) =>
-    apiRequest('/api/auth/passkey/login/verify', {
-      method: 'POST',
-      body: payload,
-    }),
-}
