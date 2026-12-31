@@ -219,16 +219,41 @@ def _parse_float(raw: str) -> float | None:
 
 def _extract_vendor(rows: list[list[BoxLine]]) -> ExtractedField:
     skip_re = re.compile(
-        r"(tax\s*invoice|cash\s*bill|bill\s*no|inv\s*no|invoice|gstin|tin\s*no|date\s*:|time\s*:|"
-        r"land\s*line|ph\s*:|phone|tel\s*:|thank\s*you|visit\s*again|cashier|description|"
-        r"mrp|qty|rate|amount|no\.\s*\d|road|nagar|chennai|puliyur|apartments|lane)",
+        r"(tax\s*invo\s*[i1l]?\s*ce|taxinvo\s*[i1l]?\s*ce|cash\s*bill|bill\s*no|inv\s*no|invoice|"
+        r"gstin|fssai|tin\s*no|outlet\s*:|till\s*no|order\s*no|operator|customer\s*no|payment\s*method|"
+        r"date\s*:|time\s*:|land\s*line|ph\s*:|phone|tel\s*:|thank\s*you|visit\s*again|cashier|"
+        r"description|mrp|qty|rate|amount|no\.\s*\d|main\s*rd|road|nagar|chennai|colony|puliyur|"
+        r"apartments|lane|united\s*india)",
         re.IGNORECASE,
     )
     store_re = re.compile(
         r"(super\s*market|supermarket|flour\s*shop|mart|stores?|traders|provision|bakery|"
-        r"hotel|pharmacy|dairy|agencies|enterprises|fruits|vegetables|mill|shop)",
+        r"hotel|pharmacy|dairy|agencies|enterprises|fruits|vegetables|mill|shop|fresh|bazaar|hyper)",
         re.IGNORECASE,
     )
+    invoice_marker_re = re.compile(r"(tax\s*invo\s*[i1l]?\s*ce|taxinvo\s*[i1l]?\s*ce|cash\s*bill|gstin|fssai)", re.IGNORECASE)
+
+    # Combine short stacked brand-logo rows at top (e.g., "KPN" + "fresh" -> "KPN fresh").
+    header_stop = len(rows)
+    for idx, row in enumerate(rows[:6]):
+        if invoice_marker_re.search(row_text(row)):
+            header_stop = idx
+            break
+    if 2 <= header_stop <= 3:
+        parts = []
+        confs = []
+        for row in rows[:header_stop]:
+            txt = re.sub(r"^[^A-Za-z0-9&]+", "", row_text(row))
+            txt = re.sub(r"\s+", " ", txt).strip()
+            if 2 <= len(txt) <= 24 and not skip_re.search(txt) and re.search(r"[A-Za-z]{2,}", txt):
+                parts.append(txt)
+                confs.append(row_confidence(row))
+        if len(parts) >= 2:
+            combined = re.sub(r"\b([A-Z])\.(?=[A-Z])", r"\1", " ".join(parts)).strip()
+            combined = re.sub(r"\s+", " ", combined)
+            avg_conf = sum(confs) / len(confs)
+            if 4 <= len(combined) <= 60 and store_re.search(combined):
+                return ExtractedField(value=combined, confidence=round(avg_conf, 3), uncertain=avg_conf < 0.72, reason=None)
 
     candidates: list[tuple[str, float, bool]] = []
     for row in rows[:10]:
@@ -266,17 +291,17 @@ def _extract_date(
     raw_text: str,
     receipt_type: ReceiptType = "UNKNOWN",
 ) -> ExtractedField:
+    # Allow date glued to label or trailing time (e.g., "InvoiceDate:30/12/2026659PM").
     patterns = [
-        # DD/MM/YYYY or DD-MM-YYYY or DD.MM.YYYY
-        (re.compile(r"\b(0?[1-9]|[12]\d|3[01])\s*[/|.\-]\s*(0?[1-9]|1[0-2])\s*[/|.\-]\s*(20\d{2})\b"), "DMY"),
-        # YYYY-MM-DD
-        (re.compile(r"\b(20\d{2})\s*[/\-]\s*(0[1-9]|1[0-2])\s*[/\-]\s*(0[1-9]|[12]\d|3[01])\b"), "YMD"),
-        # DD/MM/YY
+        (re.compile(r"(?<!\d)(0?[1-9]|[12]\d|3[01])\s*[/|.\-]\s*(0?[1-9]|1[0-2])\s*[/|.\-]\s*(20[2-3]\d)(?!\d{3,4})"), "DMY"),
+        (re.compile(r"(?<!\d)(20[2-3]\d)\s*[/\-]\s*(0[1-9]|1[0-2])\s*[/\-]\s*(0[1-9]|[12]\d|3[01])(?!\d)"), "YMD"),
         (re.compile(r"\b(0?[1-9]|[12]\d|3[01])\s*[/.\-]\s*(0?[1-9]|1[0-2])\s*[/.\-]\s*(\d{2})\b"), "DMY2"),
     ]
+    time_glue_re = re.compile(r"(20[2-3]\d)(?:\s*\d{1,2}\s*:?\s*\d{2}\s*(?:AM|PM))", re.IGNORECASE)
 
     for row in rows:
-        txt = row_text(row)
+        raw_r = row_text(row)
+        txt = time_glue_re.sub(r"\1 ", raw_r)
         conf = row_confidence(row)
         for pat, kind in patterns:
             m = pat.search(txt)
@@ -290,16 +315,25 @@ def _extract_date(
                 else:
                     d, mo, y = int(m.group(1)), int(m.group(2)), 2000 + int(m.group(3))
                 dt = datetime(y, mo, d)
+                # Guard against future bogus year from smeared pen ink (e.g., 2029659PM -> 2029).
+                if y > datetime.now().year + 1:
+                    continue
                 iso = dt.strftime("%Y-%m-%d")
-                uncertain = conf < 0.72
-                reason = None if not uncertain else "Low OCR confidence on bill date — verify DD/MM/YYYY"
+                stale_year = y < datetime.now().year - 1
+                uncertain = conf < 0.72 or stale_year
+                reason = (
+                    f"Year '{y}' looks older than expected — please verify bill date"
+                    if stale_year
+                    else (None if not uncertain else "Low OCR confidence on bill date — verify DD/MM/YYYY")
+                )
                 return ExtractedField(value=iso, confidence=round(conf, 3), uncertain=uncertain, reason=reason)
             except ValueError:
                 continue
 
     # Fallback scan on full text.
+    norm_full = time_glue_re.sub(r"\1 ", raw_text)
     for pat, kind in patterns:
-        m = pat.search(raw_text)
+        m = pat.search(norm_full)
         if not m:
             continue
         try:
@@ -309,6 +343,8 @@ def _extract_date(
                 y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
             else:
                 d, mo, y = int(m.group(1)), int(m.group(2)), 2000 + int(m.group(3))
+            if y > datetime.now().year + 1:
+                continue
             dt = datetime(y, mo, d)
             return ExtractedField(
                 value=dt.strftime("%Y-%m-%d"),
@@ -318,6 +354,24 @@ def _extract_date(
             )
         except ValueError:
             continue
+
+    # Fallback for pen-smudged last year digit glued to time (e.g. "30/12/2029659 PM" -> flag date uncertain).
+    smudged_re = re.compile(r"(0?[1-9]|[12]\d|3[01])\s*[/|.\-]\s*(0?[1-9]|1[0-2])\s*[/|.\-]\s*(202\d)\d{2,3}\s*(?:AM|PM)", re.IGNORECASE)
+    for row in rows:
+        m = smudged_re.search(row_text(row))
+        if m:
+            try:
+                d, mo = int(m.group(1)), int(m.group(2))
+                y = min(int(m.group(3)), datetime.now().year)
+                dt = datetime(y, mo, d)
+                return ExtractedField(
+                    value=dt.strftime("%Y-%m-%d"),
+                    confidence=0.58,
+                    uncertain=True,
+                    reason=f"Year partially obscured near time ('{m.group(0)}') — verify exact year",
+                )
+            except ValueError:
+                continue
 
     # Handwritten bills often have slash strokes OCR'd as '1' (e.g., 13112/2026 -> 13/12/2026).
     if receipt_type in ("STAMP_HANDWRITTEN", "HANDWRITTEN"):
@@ -371,7 +425,8 @@ def _extract_amounts(
 
     ignore_re = re.compile(
         r"(total\s*qty|no\.?\s*of\s*items|saving|cash\s*tender|cash\s*receiver|receiver|"
-        r"change|balance|mrp|gstin|tin\s*no|ph\s*:|phone|land\s*line|bill\s*no|date|time)",
+        r"change|balance|mrp|gstin|tin\s*no|ph\s*:|phone|land\s*line|bill\s*no|date|time|"
+        r"taxable|cgst|sgst|igst|cess|tax\s*%)",
         re.IGNORECASE,
     )
     net_re = re.compile(
@@ -381,7 +436,8 @@ def _extract_amounts(
     generic_total_re = re.compile(r"(sub\s*total|\btotal\b)", re.IGNORECASE)
     gross_re = re.compile(r"(gross\s*amount|gross\s*amt|sub\s*total)", re.IGNORECASE)
     coinage_re = re.compile(r"(coinage|round\s*off|rounding)", re.IGNORECASE)
-    num_re = re.compile(r"(?:rs\.?|inr|₹)?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)", re.IGNORECASE)
+    # Match clean standalone numeric tokens (with optional currency prefix), never digits inside words like "IS9S" or "%81".
+    num_re = re.compile(r"(?:^|[\s:₹天]|rs\.?|inr)([0-9][0-9,]*(?:\.[0-9]{1,2})?)(?=$|[\s])", re.IGNORECASE)
 
     best_net: tuple[float, float, str] | None = None
     best_generic: tuple[float, float, str] | None = None
@@ -490,15 +546,17 @@ def _extract_amounts(
 
 def _extract_table_items(rows: list[list[BoxLine]]) -> list[ExtractedLineItem]:
     header_re = re.compile(
-        r"(description|item|particulars).*(mrp|qty|oty|rate|amount|amt)|(mrp|qty|oty)\s+(rate|amount)",
+        r"(description|l?items?|noltems|particulars|mkt\s*pric[eo]|unit\s*price|mrp).*(qty|oty|jty|rate|unit|gst|total|amount|amt)"
+        r"|(mrp|qty|oty|jty)\s+(rate|unit|amount|total)",
         re.IGNORECASE,
     )
     stop_re = re.compile(
         r"(gross\s*amount|net\s*amount|net\s*amt|net\s*total|grand\s*total|coinage|round\s*off|"
-        r"no\.?\s*of\s*items|total\s*qty|today'?s?\s*saving|saving|cash\s*tender|cash\s*receiver|"
-        r"sub\s*total|cgst|sgst|discount|thank\s*you)",
+        r"no\.?\s*of\s*items|total\s*qty|today'?s?\s*saving|your\s*saving|saving|cash\s*tender|cash\s*receiver|"
+        r"sub\s*total|tax\s*%|taxable|cgst|sgst|discount|thank\s*you)",
         re.IGNORECASE,
     )
+    noise_re = re.compile(r"^(?:7?\s*mrp|i?\s*mrp|price|unit\s*price|hsn\s*:?\s*\d[\d.]*|s\.?\s*no)", re.IGNORECASE)
 
     header_idx = -1
     for i, row in enumerate(rows):
@@ -510,7 +568,8 @@ def _extract_table_items(rows: list[list[BoxLine]]) -> list[ExtractedLineItem]:
         return []
 
     items: list[ExtractedLineItem] = []
-    num_token_re = re.compile(r"^[0-9][0-9,]*(?:\.[0-9]{1,3})?$")
+    # Match numeric token (allowing trailing GST % glued onto rate like "49.505%" or "33.000%").
+    num_token_re = re.compile(r"^[(\[]?[0-9][0-9,]*(?:\.[0-9]{1,3})?%?[)\]]?$")
 
     for row in rows[header_idx + 1 :]:
         txt = row_text(row)
@@ -518,15 +577,42 @@ def _extract_table_items(rows: list[list[BoxLine]]) -> list[ExtractedLineItem]:
             continue
         if stop_re.search(txt):
             break
+        if re.match(r"^total\b", txt, re.IGNORECASE):
+            break
+        if re.match(r"^[\d.]+\s*$", txt):
+            continue
+
+        # Handle merged HSN + next item row (e.g., "HSN:12081000 AmulButtar100g 66.00 62.705% 62.70")
+        txt = re.sub(r"^HSN\s*[:.]?\s*\d[\d.]*\s*", "", txt, flags=re.IGNORECASE).strip()
+        if not txt:
+            continue
+        if noise_re.match(txt):
+            continue
 
         # Split row into leading text tokens (item name) and trailing numeric tokens.
         flat_tokens = txt.split()
         nums: list[float] = []
         split_idx = len(flat_tokens)
+        has_gst_pct = False
         for idx in range(len(flat_tokens) - 1, -1, -1):
             tok = flat_tokens[idx]
+            if tok.endswith("%") or re.match(r"^\d+\.\d{2}[05]%$", tok):
+                has_gst_pct = True
+                if re.match(r"^\d+\.\d{2}[05]%$", tok):
+                    rate_val = _parse_float(tok[:-2])
+                    if rate_val is not None:
+                        nums.append(rate_val)
+                split_idx = idx
+                continue
+            if re.match(r"^[(\[]?\.\d{1,3}[)\]]?$", tok):
+                parsed = _parse_float("0" + tok.strip("()[]"))
+                if parsed is not None:
+                    nums.append(parsed)
+                    split_idx = idx
+                    continue
             if num_token_re.match(tok):
-                parsed = _parse_float(tok)
+                cleaned_tok = tok.strip("()[]%")
+                parsed = _parse_float(cleaned_tok)
                 if parsed is not None:
                     nums.append(parsed)
                     split_idx = idx
@@ -535,9 +621,21 @@ def _extract_table_items(rows: list[list[BoxLine]]) -> list[ExtractedLineItem]:
         nums.reverse()
 
         name = " ".join(flat_tokens[:split_idx]).strip(" -:|.")
-        if len(name) < 2 or not re.search(r"[A-Za-z]{2,}", name):
+        # Strip leading serial number (e.g., "2 Amul Butter 100g" -> "Amul Butter 100g").
+        name_no_sno = re.sub(r"^\d{1,2}\s+(?=[A-Za-z])", "", name).strip()
+
+        # Pure wrapped description line (no numbers) -> attach to previous item name.
+        if not nums and items and name_no_sno and re.search(r"[A-Za-z]{2,}", name_no_sno):
+            if not re.match(r"^\d+g$", name_no_sno, re.IGNORECASE) or len(items[-1].name) < 60:
+                items[-1].name = f"{items[-1].name} {name_no_sno}".strip()
             continue
 
+        if len(name_no_sno) < 2 or not re.search(r"[A-Za-z]{2,}", name_no_sno):
+            continue
+        if not nums:
+            continue
+
+        # Fix reversed OCR token "00'66" / "0066" on rare skewed lines only via numeric guard.
         mrp = qty = rate = amount = None
         if len(nums) >= 4:
             mrp, qty, rate, amount = nums[-4], nums[-3], nums[-2], nums[-1]
@@ -548,16 +646,19 @@ def _extract_table_items(rows: list[list[BoxLine]]) -> list[ExtractedLineItem]:
         elif len(nums) == 1:
             amount = nums[0]
 
+        if amount is None or amount <= 0:
+            continue
+
         conf = row_confidence(row)
         uncertain = conf < 0.72
-        if qty is not None and rate is not None and amount is not None:
+        if qty is not None and rate is not None and amount is not None and not has_gst_pct:
             expected = round(qty * rate, 2)
             if abs(expected - amount) > 0.75:
                 uncertain = True
 
         items.append(
             ExtractedLineItem(
-                name=name,
+                name=name_no_sno,
                 mrp=round(mrp, 2) if mrp is not None else None,
                 qty=round(qty, 3) if qty is not None else None,
                 rate=round(rate, 2) if rate is not None else None,
@@ -571,34 +672,46 @@ def _extract_table_items(rows: list[list[BoxLine]]) -> list[ExtractedLineItem]:
 
 
 def _guess_category(vendor: str | None, items: list[ExtractedLineItem], raw_text: str) -> ExtractedField:
-    # Check item names first (e.g., supermarket selling only vegetables should map to VEGETABLES).
-    item_blob = " ".join(it.name for it in items).lower()
-    if item_blob:
-        counts: dict[BillCategory, int] = {}
-        for cat, kws in CATEGORY_KEYWORDS:
-            if cat == "GROCERIES":
-                continue
-            hits = sum(1 for kw in kws if kw in item_blob)
-            if hits:
-                counts[cat] = hits
-        if counts:
-            best_cat = max(counts, key=counts.get)
+    # Score categories by spend/keyword hits across extracted items first.
+    if items:
+        scores: dict[BillCategory, float] = {}
+        for it in items:
+            name_lower = it.name.lower()
+            weight = float(it.amount) if it.amount and it.amount > 0 else 1.0
+            for cat, kws in CATEGORY_KEYWORDS:
+                if cat == "GROCERIES":
+                    continue
+                if any(kw in name_lower for kw in kws):
+                    scores[cat] = scores.get(cat, 0.0) + weight
+                    break
+        if scores:
+            best_cat = max(scores, key=scores.get)
+            total_w = sum(scores.values())
+            dominant = scores[best_cat] / max(1.0, total_w)
             return ExtractedField(
                 value=best_cat,
-                confidence=0.88 if counts[best_cat] >= 2 else 0.74,
-                uncertain=counts[best_cat] < 2,
-                reason=None if counts[best_cat] >= 2 else "Category guessed from single item keyword",
+                confidence=0.88 if dominant >= 0.6 else 0.72,
+                uncertain=dominant < 0.6,
+                reason=None if dominant >= 0.6 else "Mixed-category bill — confirm primary category",
             )
 
     vendor_and_text = f"{vendor or ''}\n{raw_text}".lower()
+    text_counts: dict[BillCategory, int] = {}
     for cat, kws in CATEGORY_KEYWORDS:
-        if any(kw in vendor_and_text for kw in kws):
-            return ExtractedField(
-                value=cat,
-                confidence=0.72,
-                uncertain=cat == "GROCERIES",
-                reason="Matched vendor/receipt keywords — please confirm category",
-            )
+        hits = sum(1 for kw in kws if kw in vendor_and_text)
+        if hits:
+            text_counts[cat] = hits
+    if text_counts:
+        # Prefer specific non-GROCERIES category with highest keyword count.
+        specific = {k: v for k, v in text_counts.items() if k != "GROCERIES"}
+        pool = specific if specific else text_counts
+        best_cat = max(pool, key=pool.get)
+        return ExtractedField(
+            value=best_cat,
+            confidence=0.72 if pool[best_cat] >= 2 else 0.62,
+            uncertain=best_cat == "GROCERIES" or pool[best_cat] < 2,
+            reason="Matched vendor/receipt keywords — please confirm category",
+        )
 
     return ExtractedField(value="GROCERIES", confidence=0.35, uncertain=True, reason="Defaulted to Groceries — verify category")
 

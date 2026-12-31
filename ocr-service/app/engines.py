@@ -227,8 +227,8 @@ def orientation_metrics(tokens: list[OcrLineToken], image_height: int) -> tuple[
     kw_hits = sum(1 for kw in keywords if kw in lower)
 
     # Polarity distinguishes upright (0°) from upside-down (180°).
-    header_kws = ("supermarket", "flour", "shop", "mart", "cash bill", "tax invoice", "gstin", "bill no", "date", "ph:")
-    footer_kws = ("net amount", "grand total", "total qty", "cash tender", "cash receiver", "saving", "thank you")
+    header_kws = ("supermarket", "flour", "shop", "mart", "fresh", "cash bill", "tax invoice", "taxinvo", "gstin", "fssai", "outlet", "bill no", "date", "ph:")
+    footer_kws = ("net amount", "grand total", "total qty", "cash tender", "cash receiver", "saving", "your saving", "thank you")
     mid_y = max(1.0, float(image_height) * 0.5)
     polarity = 0
     for t in tokens:
@@ -327,11 +327,10 @@ class OcrOrchestrator:
             work = resize_for_ocr(image_bgr, max_dim=max_dim, min_dim=720)
 
         stamp_score = detect_purple_stamp_score(work)
-        # Try upright/EXIF-corrected 0° first, then 90/270/180 only if needed.
+        # For portrait photos test 0° first; for landscape photos test 270°/90° first to skip wasted 0° pass.
         candidate_angles = [0, 180, 90, 270]
         if work.shape[1] > work.shape[0] * 1.15:
-            # Wide landscape photo of a tall receipt: check 90/270 early too.
-            candidate_angles = [0, 90, 270, 180]
+            candidate_angles = [270, 90, 0, 180]
 
         best_angle = 0
         best_score = -1.0

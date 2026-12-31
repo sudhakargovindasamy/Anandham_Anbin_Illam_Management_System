@@ -24,11 +24,14 @@ import {
   isoToDmy,
 } from '../utils/billingHelpers'
 import { formatTimestamp, todayIsoDate } from '../utils/date'
+import { LiveCameraModal } from '../components/LiveCameraModal'
 import { BILL_CATEGORIES, prepareReceiptImage } from '../utils/ocr'
 
 export function BillingPage() {
   const { canManageFinance: isAdmin } = useAuth()
   const fileInputRef = useRef(null)
+  const cameraInputRef = useRef(null)
+  const previewObjectUrlRef = useRef('')
 
   const today = todayIsoDate()
   const [selectedMonth, setSelectedMonth] = useState(today.slice(0, 7))
@@ -62,6 +65,7 @@ export function BillingPage() {
   const [receiptFile, setReceiptFile] = useState(null)
   const [receiptSizeKb, setReceiptSizeKb] = useState(0)
   const [compressingImage, setCompressingImage] = useState(false)
+  const [cameraModalOpen, setCameraModalOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
   // Local OCR state
@@ -198,11 +202,8 @@ export function BillingPage() {
       .join(', ')
       .slice(0, 1000)
 
-  const handleReceiptSelected = async (event) => {
-    const file = event.target.files?.[0]
-    event.target.value = ''
+  const applyReceiptFile = (file, sourceLabel = 'selected') => {
     if (!file) return
-
     setError('')
     setFeedback('')
     setOcrResult(null)
@@ -211,22 +212,37 @@ export function BillingPage() {
     setOcrBillNo('')
     setOcrUncertain({})
     setOcrConfirmed(false)
-    setCompressingImage(true)
 
-    try {
-      const compressed = await prepareReceiptImage(file)
-      const approxBytes = Math.round(((compressed.split(',')[1] || '').length * 3) / 4)
-      const sizeKb = Math.max(1, Math.round(approxBytes / 1024))
-      setReceiptFile(file)
-      setReceiptImage(compressed)
-      setReceiptSizeKb(sizeKb)
-      setFeedback(`Receipt photo compressed to ${sizeKb} KB. Click "Scan Receipt (OCR)" to auto-fill or enter details manually.`)
-    } catch (err) {
-      setError(formatApiError(err, 'Unable to process receipt image'))
-    } finally {
-      setCompressingImage(false)
+    if (previewObjectUrlRef.current) {
+      URL.revokeObjectURL(previewObjectUrlRef.current)
+      previewObjectUrlRef.current = ''
     }
+    const previewUrl = URL.createObjectURL(file)
+    previewObjectUrlRef.current = previewUrl
+    const sizeKb = Math.max(1, Math.round(file.size / 1024))
+    setReceiptFile(file)
+    setReceiptImage(previewUrl)
+    setReceiptSizeKb(sizeKb)
+    setFeedback(
+      `Original receipt photo ${sourceLabel} (${sizeKb >= 1024 ? `${(sizeKb / 1024).toFixed(1)} MB` : `${sizeKb} KB`}). Full quality kept for OCR — compressed only when saving.`
+    )
   }
+
+  const handleReceiptSelected = (event) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    applyReceiptFile(file, 'uploaded')
+  }
+
+  useEffect(() => {
+    return () => {
+      if (previewObjectUrlRef.current) {
+        URL.revokeObjectURL(previewObjectUrlRef.current)
+        previewObjectUrlRef.current = ''
+      }
+    }
+  }, [])
 
   const handleScanReceipt = async () => {
     if (!receiptFile) {
@@ -383,6 +399,10 @@ export function BillingPage() {
     setTotalAmount('')
     setPaymentSource('ALLOCATED')
     setItemsSummary('')
+    if (previewObjectUrlRef.current) {
+      URL.revokeObjectURL(previewObjectUrlRef.current)
+      previewObjectUrlRef.current = ''
+    }
     setReceiptImage('')
     setReceiptFile(null)
     setReceiptSizeKb(0)
@@ -428,7 +448,14 @@ export function BillingPage() {
     }
 
     setSubmitting(true)
+    setCompressingImage(true)
     try {
+      // Compress only when saving to database — OCR always runs on the original full-quality photo.
+      let compressedForDb = receiptImage
+      if (receiptFile) {
+        compressedForDb = await prepareReceiptImage(receiptFile)
+      }
+      setCompressingImage(false)
       await billsApi.create({
         billDate: isoBillDate,
         vendorName: vendorName.trim(),
@@ -439,10 +466,10 @@ export function BillingPage() {
         itemsSummary: itemsSummary.trim() || null,
         ocrRawText: ocrRawText.trim() || null,
         billNumber: ocrBillNo.trim() || null,
-        receiptImage,
+        receiptImage: compressedForDb,
       })
       clearUploadForm()
-      setFeedback('Bill submitted for admin verification.')
+      setFeedback('Bill compressed and submitted for admin verification.')
       await loadData()
     } catch (err) {
       const msg = formatApiError(err, 'Failed to submit bill')
@@ -451,6 +478,7 @@ export function BillingPage() {
         setDuplicateBillPopup(msg)
       }
     } finally {
+      setCompressingImage(false)
       setSubmitting(false)
     }
   }
@@ -654,7 +682,7 @@ export function BillingPage() {
 
       <Card
         title="Upload Receipt Photo"
-        subtitle="Take or upload a receipt photo (auto-compressed to KB with clear quality). Receipt photo is mandatory."
+        subtitle="Take a live photo or choose from gallery. Original full quality is used for OCR and compressed only when saving."
         icon="receipt"
         className="no-print"
       >
@@ -666,9 +694,33 @@ export function BillingPage() {
               accept="image/*"
               onChange={handleReceiptSelected}
               style={{ display: 'none' }}
-              aria-label="Upload or capture receipt image"
+              aria-label="Choose receipt image from device"
+            />
+            <input
+              ref={cameraInputRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              onChange={handleReceiptSelected}
+              style={{ display: 'none' }}
+              aria-label="Capture live receipt photo with camera"
             />
             <div className="row-wrap" style={{ gap: '0.65rem' }}>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={compressingImage || submitting || ocrScanning}
+                onClick={() => {
+                  if (navigator.mediaDevices?.getUserMedia) {
+                    setCameraModalOpen(true)
+                  } else {
+                    cameraInputRef.current?.click()
+                  }
+                }}
+              >
+                <Icon name="camera" size={16} />
+                <span>Take Live Photo</span>
+              </Button>
               <Button
                 type="button"
                 variant="secondary"
@@ -676,7 +728,7 @@ export function BillingPage() {
                 onClick={() => fileInputRef.current?.click()}
               >
                 <Icon name="receipt" size={16} />
-                <span>{receiptImage ? 'Change Receipt Photo' : 'Upload Receipt Photo *'}</span>
+                <span>{receiptImage ? 'Choose Another Photo' : 'Choose Photo *'}</span>
               </Button>
               {receiptFile && (
                 <>
@@ -757,7 +809,7 @@ export function BillingPage() {
               <div className="stack-sm" style={{ flex: 1, minWidth: 0 }}>
                 <div className="row-wrap" style={{ gap: '0.5rem' }}>
                   <div style={{ fontWeight: 700, fontSize: 'var(--text-sm)' }}>
-                    Receipt attached ({receiptSizeKb} KB)
+                    Original attached ({receiptSizeKb >= 1024 ? `${(receiptSizeKb / 1024).toFixed(1)} MB` : `${receiptSizeKb} KB`} · compresses on submit)
                   </div>
                   {ocrResult && (
                     <>
@@ -1770,6 +1822,13 @@ export function BillingPage() {
           )}
         </div>
       </Modal>
+
+      <LiveCameraModal
+        open={cameraModalOpen}
+        onClose={() => setCameraModalOpen(false)}
+        onCapture={(file) => applyReceiptFile(file, 'captured')}
+        onFallbackNative={() => cameraInputRef.current?.click()}
+      />
     </div>
   )
 }
