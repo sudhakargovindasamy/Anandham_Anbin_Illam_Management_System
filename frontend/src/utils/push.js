@@ -59,7 +59,7 @@ export async function subscribeToPhonePush() {
     )
   }
 
-  const reg = await navigator.serviceWorker.register('/sw.js')
+  const reg = await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
   await navigator.serviceWorker.ready
 
   let sub = await reg.pushManager.getSubscription()

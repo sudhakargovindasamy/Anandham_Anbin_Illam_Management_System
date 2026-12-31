@@ -12,10 +12,16 @@ import { PhotoCropModal } from '../components/PhotoCropModal'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { useAuth } from '../hooks/useAuth'
 import { useTheme } from '../context/ThemeContext'
-import { authApi } from '../services/api'
+import { authApi, pushApi } from '../services/api'
 import { formatApiError } from '../services/apiClient'
 import { applyAppUpdate, checkRemoteAppVersion, formatBuildLabel } from '../utils/appUpdate'
 import { validateImageFile } from '../utils/image'
+import {
+  getActivePushSubscription,
+  isPushSupported,
+  subscribeToPhonePush,
+  unsubscribeFromPhonePush,
+} from '../utils/push'
 
 function ProfileLinkRow({ to, icon, title, subtitle, badge, onClick }) {
   return (
@@ -57,6 +63,32 @@ export function ProfilePage() {
     availableVersion: '',
     statusText: '',
   })
+  const [pushState, setPushState] = useState({
+    supported: isPushSupported(),
+    subscribed: false,
+    busy: false,
+    statusText: '',
+    isError: false,
+  })
+
+  useEffect(() => {
+    if (!isPushSupported()) return undefined
+    let active = true
+    Promise.all([
+      getActivePushSubscription().catch(() => null),
+      pushApi.status().catch(() => null),
+    ]).then(([localSub, serverStatus]) => {
+      if (!active) return
+      const isOn = Boolean(localSub) && (serverStatus ? Number(serverStatus.subscriptionCount || 0) > 0 : true)
+      setPushState((prev) => ({
+        ...prev,
+        subscribed: isOn,
+      }))
+    })
+    return () => {
+      active = false
+    }
+  }, [])
 
   useEffect(() => {
     if (!photoFeedback) return undefined
@@ -158,6 +190,58 @@ export function ProfilePage() {
   const handleApplyUpdate = async () => {
     setUpdateState((prev) => ({ ...prev, updating: true }))
     await applyAppUpdate(updateState.availableVersion)
+  }
+
+  const handleTogglePhoneAlerts = async () => {
+    setPushState((prev) => ({ ...prev, busy: true, statusText: '', isError: false }))
+    try {
+      if (pushState.subscribed) {
+        await unsubscribeFromPhonePush()
+        setPushState((prev) => ({
+          ...prev,
+          subscribed: false,
+          busy: false,
+          statusText: 'Phone alerts turned off on this device.',
+          isError: false,
+        }))
+      } else {
+        await subscribeToPhonePush()
+        setPushState((prev) => ({
+          ...prev,
+          subscribed: true,
+          busy: false,
+          statusText: 'Phone alerts turned ON! Cooking, cleaning & duty alerts will show in your notification bar.',
+          isError: false,
+        }))
+      }
+    } catch (err) {
+      setPushState((prev) => ({
+        ...prev,
+        busy: false,
+        statusText: formatApiError(err, 'Unable to change phone notification setting.'),
+        isError: true,
+      }))
+    }
+  }
+
+  const handleTestPhoneAlert = async () => {
+    setPushState((prev) => ({ ...prev, busy: true, statusText: '', isError: false }))
+    try {
+      const res = await pushApi.test()
+      setPushState((prev) => ({
+        ...prev,
+        busy: false,
+        statusText: res?.message || 'Test alert sent to this device.',
+        isError: !(res?.sentCount > 0),
+      }))
+    } catch (err) {
+      setPushState((prev) => ({
+        ...prev,
+        busy: false,
+        statusText: formatApiError(err, 'Unable to send test notification.'),
+        isError: true,
+      }))
+    }
   }
 
   return (
@@ -300,6 +384,75 @@ export function ProfilePage() {
               </div>
             </div>
             <ThemeToggle />
+          </div>
+        </div>
+      </Card>
+
+      <Card title="Phone Alerts" icon="bell" noPadding>
+        <div className="mobile-profile-list">
+          <div className="mobile-profile-link" style={{ flexWrap: 'wrap', gap: '0.75rem' }}>
+            <div className="mobile-profile-link-main" style={{ flex: '1 1 180px' }}>
+              <span className="mobile-profile-link-icon" aria-hidden="true">
+                <Icon name="bell" size={18} />
+              </span>
+              <div style={{ minWidth: 0 }}>
+                <div className="row-wrap" style={{ gap: '0.45rem' }}>
+                  <div className="mobile-profile-link-title">Notification Alerts</div>
+                  <Badge tone={pushState.subscribed ? 'success' : 'neutral'}>
+                    {pushState.subscribed ? 'ON' : 'OFF'}
+                  </Badge>
+                </div>
+                <div className="mobile-profile-link-sub">
+                  {pushState.supported
+                    ? pushState.subscribed
+                      ? 'Duty reminders appear in your phone notification bar'
+                      : 'Tap once to get cooking & cleaning alerts on your phone'
+                    : 'Open in Chrome or add Anbin Illam to Home Screen to enable alerts'}
+                </div>
+                {pushState.statusText && (
+                  <div
+                    className="mobile-profile-link-sub"
+                    style={{
+                      marginTop: '0.2rem',
+                      color: pushState.isError
+                        ? 'var(--color-danger, #b91c1c)'
+                        : 'var(--color-success, #15803d)',
+                      fontWeight: 600,
+                    }}
+                  >
+                    {pushState.statusText}
+                  </div>
+                )}
+              </div>
+            </div>
+            {pushState.supported && (
+              <div className="row-wrap" style={{ gap: '0.45rem', flexShrink: 0 }}>
+                {pushState.subscribed && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={pushState.busy}
+                    onClick={handleTestPhoneAlert}
+                  >
+                    Test
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant={pushState.subscribed ? 'secondary' : 'primary'}
+                  size="sm"
+                  disabled={pushState.busy}
+                  onClick={handleTogglePhoneAlerts}
+                >
+                  {pushState.busy
+                    ? 'Please wait...'
+                    : pushState.subscribed
+                      ? 'Turn Off'
+                      : 'Turn On Alerts'}
+                </Button>
+              </div>
+            )}
           </div>
         </div>
       </Card>
