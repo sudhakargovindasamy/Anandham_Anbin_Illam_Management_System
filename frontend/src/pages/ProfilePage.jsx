@@ -361,6 +361,21 @@ export function ProfilePage() {
         </div>
       </Card>
 
+      <Card title="Complaint Box" icon="shield" noPadding>
+        <div className="mobile-profile-list">
+          <ProfileLinkRow
+            to="/complaints"
+            icon="shield"
+            title={isAdmin ? 'Admin Complaint Inbox' : 'Private Complaint Box'}
+            subtitle={
+              isAdmin
+                ? 'View and resolve private complaints (Admin only)'
+                : 'Send a confidential complaint directly to Admin'
+            }
+          />
+        </div>
+      </Card>
+
       <Card noPadding>
         <div className="mobile-profile-list">
           <button

@@ -2,6 +2,7 @@ package com.anandham.foodmonitor.service;
 
 import com.anandham.foodmonitor.dto.PushSubscriptionRequest;
 import com.anandham.foodmonitor.entity.PushSubscription;
+import com.anandham.foodmonitor.entity.RoleName;
 import com.anandham.foodmonitor.entity.User;
 import com.anandham.foodmonitor.repository.PushSubscriptionRepository;
 import java.nio.charset.StandardCharsets;
@@ -110,6 +111,18 @@ public class WebPushService {
             return;
         }
         List<PushSubscription> subs = subscriptionRepository.findByUserMemberId(memberId);
+        if (subs.isEmpty()) {
+            return;
+        }
+        sendBatch(subs, title, body, url, tag);
+    }
+
+    @Transactional
+    public void sendToAdmins(String title, String body, String url, String tag) {
+        if (!configured) {
+            return;
+        }
+        List<PushSubscription> subs = subscriptionRepository.findByUserRoleName(RoleName.ADMIN);
         if (subs.isEmpty()) {
             return;
         }

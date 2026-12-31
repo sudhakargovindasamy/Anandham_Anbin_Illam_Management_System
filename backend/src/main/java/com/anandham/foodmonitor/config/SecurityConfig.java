@@ -83,6 +83,9 @@ public class SecurityConfig {
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").hasRole("ADMIN")
                         .requestMatchers("/actuator/**").hasRole("ADMIN")
                         .requestMatchers("/api/members/**", "/api/signup-requests/**", "/api/database/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/complaints", "/api/complaints/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PATCH, "/api/complaints/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/complaints/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST,
                                 "/api/cooking-assignments/generate",
                                 "/api/cleaning-assignments/generate",

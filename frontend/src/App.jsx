@@ -23,6 +23,9 @@ const ProfilePage = lazy(() => import('./pages/ProfilePage').then((m) => ({ defa
 const ChangePasswordPage = lazy(() =>
   import('./pages/ChangePasswordPage').then((m) => ({ default: m.ChangePasswordPage }))
 )
+const ComplaintsPage = lazy(() =>
+  import('./pages/ComplaintsPage').then((m) => ({ default: m.ComplaintsPage }))
+)
 
 export function App() {
   return (
@@ -61,6 +64,7 @@ export function App() {
           />
           <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/history" element={<HistoryPage />} />
+          <Route path="/complaints" element={<ComplaintsPage />} />
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/account/password" element={<ChangePasswordPage />} />
         </Route>

@@ -320,3 +320,22 @@ export const databaseApi = {
       method: 'POST',
     }),
 }
+
+export const complaintsApi = {
+  submit: (payload) =>
+    apiRequest('/api/complaints', {
+      method: 'POST',
+      body: payload,
+    }),
+  list: (status) => apiRequest(`/api/complaints${buildQuery(status ? { status } : undefined)}`),
+  openCount: () => apiRequest('/api/complaints/open-count'),
+  update: (id, payload) =>
+    apiRequest(`/api/complaints/${id}`, {
+      method: 'PATCH',
+      body: payload,
+    }),
+  remove: (id) =>
+    apiRequest(`/api/complaints/${id}`, {
+      method: 'DELETE',
+    }),
+}
