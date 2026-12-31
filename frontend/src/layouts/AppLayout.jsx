@@ -96,7 +96,6 @@ export function AppLayout() {
       label: 'Activity & Account',
       items: [
         { to: '/history', label: 'History', icon: 'history' },
-        { to: '/complaints', label: 'Complaint Box', icon: 'shield' },
         { to: '/profile', label: 'Profile', icon: 'user' },
       ],
     },

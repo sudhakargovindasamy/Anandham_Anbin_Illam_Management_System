@@ -449,7 +449,7 @@ export function ProfilePage() {
 
           <button
             type="button"
-            className="mobile-profile-link mobile-profile-toggle"
+            className="mobile-profile-link mobile-profile-toggle mobile-only-row"
             aria-haspopup="dialog"
             aria-expanded={complaintModalOpen}
             onClick={() => setComplaintModalOpen(true)}
