@@ -58,6 +58,14 @@ export function LoginPage() {
     return () => window.clearTimeout(timer)
   }, [submitting])
 
+  const [isStandalone] = useState(() =>
+    typeof window !== 'undefined' &&
+    Boolean(
+      window.matchMedia?.('(display-mode: standalone)').matches ||
+        window.navigator.standalone === true
+    )
+  )
+
   const [introPhase, setIntroPhase] = useState(() => {
     if (
       typeof window !== 'undefined' &&
@@ -263,7 +271,7 @@ export function LoginPage() {
   return (
     <div className="porcelain-stage" ref={stageRef}>
       <div
-        className={`anbin-corner-emblem ${introPhase === 'playing' ? 'is-centered' : ''}`}
+        className={`anbin-corner-emblem ${introPhase === 'playing' ? 'is-centered' : ''} ${isStandalone ? 'is-standalone-seamless' : ''}`}
         aria-hidden="true"
       >
         <div className="anbin-corner-emblem-inner">
@@ -273,7 +281,7 @@ export function LoginPage() {
 
       {introPhase !== 'done' && (
         <div
-          className={`anbin-splash ${introPhase === 'fading' ? 'is-fading' : ''}`}
+          className={`anbin-splash ${isStandalone ? 'is-standalone-seamless' : ''} ${introPhase === 'fading' ? 'is-fading' : ''}`}
           onClick={skipIntro}
           role="presentation"
         >

@@ -16,9 +16,20 @@ function prefersReducedMotion() {
   )
 }
 
+function isStandalonePwa() {
+  return (
+    typeof window !== 'undefined' &&
+    Boolean(
+      window.matchMedia?.('(display-mode: standalone)').matches ||
+        window.navigator.standalone === true
+    )
+  )
+}
+
 export function AppIntroSplash() {
   const { pathname } = useLocation()
   const isLoginRoute = pathname === '/login'
+  const [seamless] = useState(() => isStandalonePwa())
 
   const [phase, setPhase] = useState(() => {
     if (isLoginRoute || launchIntroPlayed || prefersReducedMotion()) {
@@ -73,13 +84,13 @@ export function AppIntroSplash() {
 
   return (
     <div
-      className={`anbin-splash anbin-launch-splash ${phase === 'fading' ? 'is-fading' : ''}`}
+      className={`anbin-splash anbin-launch-splash ${seamless ? 'is-standalone-seamless' : ''} ${phase === 'fading' ? 'is-fading' : ''}`}
       onClick={skipIntro}
       role="presentation"
     >
       <div className="anbin-splash-ring" aria-hidden="true">
         <div className="anbin-launch-emblem">
-          <AnbinIllamLogo size={64} />
+          <AnbinIllamLogo size={seamless ? 82 : 64} />
         </div>
       </div>
       <div className="anbin-splash-text">
