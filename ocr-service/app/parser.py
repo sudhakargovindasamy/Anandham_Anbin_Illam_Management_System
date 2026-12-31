@@ -620,6 +620,65 @@ def _extract_table_items(rows: list[list[BoxLine]]) -> list[ExtractedLineItem]:
     items: list[ExtractedLineItem] = []
     # Match numeric token (allowing trailing GST % glued onto rate like "49.505%" or "33.000%").
     num_token_re = re.compile(r"^[(\[]?[0-9][0-9,]*(?:\.[0-9]{1,3})?%?[)\]]?$")
+    pending_nums: list[tuple[list[float], bool, float]] = []
+
+    def _split_trailing_nums(line_text: str) -> tuple[str, list[float], bool]:
+        flat_tokens = line_text.split()
+        parsed_nums: list[float] = []
+        split_idx = len(flat_tokens)
+        found_gst = False
+        for idx in range(len(flat_tokens) - 1, -1, -1):
+            tok = flat_tokens[idx]
+            if tok.endswith("%") or re.match(r"^\d+\.\d{2}[05]%$", tok):
+                found_gst = True
+                if re.match(r"^\d+\.\d{2}[05]%$", tok):
+                    rate_val = _parse_float(tok[:-2])
+                    if rate_val is not None:
+                        parsed_nums.append(rate_val)
+                split_idx = idx
+                continue
+            if re.match(r"^[(\[]?\.\d{1,3}[)\]]?$", tok):
+                parsed = _parse_float("0" + tok.strip("()[]"))
+                if parsed is not None:
+                    parsed_nums.append(parsed)
+                    split_idx = idx
+                    continue
+            if num_token_re.match(tok):
+                cleaned_tok = tok.strip("()[]%")
+                parsed = _parse_float(cleaned_tok)
+                if parsed is not None:
+                    parsed_nums.append(parsed)
+                    split_idx = idx
+                    continue
+            break
+        parsed_nums.reverse()
+        return " ".join(flat_tokens[:split_idx]).strip(" -:|."), parsed_nums, found_gst
+
+    def _build_item(item_name: str, nums_list: list[float], gst_flag: bool, conf_val: float) -> ExtractedLineItem | None:
+        mrp = qty = rate = amount = None
+        if len(nums_list) >= 4:
+            mrp, qty, rate, amount = nums_list[-4], nums_list[-3], nums_list[-2], nums_list[-1]
+        elif len(nums_list) == 3:
+            qty, rate, amount = nums_list[0], nums_list[1], nums_list[2]
+        elif len(nums_list) == 2:
+            qty, amount = nums_list[0], nums_list[1]
+        elif len(nums_list) == 1:
+            amount = nums_list[0]
+        if amount is None or amount <= 0:
+            return None
+        unc = conf_val < 0.72
+        if qty is not None and rate is not None and amount is not None and not gst_flag:
+            if abs(round(qty * rate, 2) - amount) > 0.75:
+                unc = True
+        return ExtractedLineItem(
+            name=item_name,
+            mrp=round(mrp, 2) if mrp is not None else None,
+            qty=round(qty, 3) if qty is not None else None,
+            rate=round(rate, 2) if rate is not None else None,
+            amount=round(amount, 2) if amount is not None else None,
+            confidence=round(conf_val, 3),
+            uncertain=unc,
+        )
 
     for row in rows[header_idx + 1 :]:
         txt = row_text(row)
@@ -632,50 +691,33 @@ def _extract_table_items(rows: list[list[BoxLine]]) -> list[ExtractedLineItem]:
         if re.match(r"^[\d.]+\s*$", txt):
             continue
 
-        # Handle merged HSN + next item row (e.g., "HSN:12081000 AmulButtar100g 66.00 62.705% 62.70")
-        txt = re.sub(r"^HSN\s*[:.]?\s*\d[\d.]*\s*", "", txt, flags=re.IGNORECASE).strip()
+        # Handle merged HSN + next item OR tilted orphan prices (e.g., "HSN:04051000 .21 33.000% 39.93").
+        txt = re.sub(r"^HSN\s*[:.]?\s*[\d.\-]+\s*", "", txt, flags=re.IGNORECASE).strip()
         if not txt:
             continue
         if noise_re.match(txt):
             continue
 
-        # Split row into leading text tokens (item name) and trailing numeric tokens.
-        flat_tokens = txt.split()
-        nums: list[float] = []
-        split_idx = len(flat_tokens)
-        has_gst_pct = False
-        for idx in range(len(flat_tokens) - 1, -1, -1):
-            tok = flat_tokens[idx]
-            if tok.endswith("%") or re.match(r"^\d+\.\d{2}[05]%$", tok):
-                has_gst_pct = True
-                if re.match(r"^\d+\.\d{2}[05]%$", tok):
-                    rate_val = _parse_float(tok[:-2])
-                    if rate_val is not None:
-                        nums.append(rate_val)
-                split_idx = idx
-                continue
-            if re.match(r"^[(\[]?\.\d{1,3}[)\]]?$", tok):
-                parsed = _parse_float("0" + tok.strip("()[]"))
-                if parsed is not None:
-                    nums.append(parsed)
-                    split_idx = idx
-                    continue
-            if num_token_re.match(tok):
-                cleaned_tok = tok.strip("()[]%")
-                parsed = _parse_float(cleaned_tok)
-                if parsed is not None:
-                    nums.append(parsed)
-                    split_idx = idx
-                    continue
-            break
-        nums.reverse()
-
-        name = " ".join(flat_tokens[:split_idx]).strip(" -:|.")
-        # Strip leading serial number (e.g., "2 Amul Butter 100g" -> "Amul Butter 100g").
+        conf = row_confidence(row)
+        name, nums, has_gst_pct = _split_trailing_nums(txt)
+        is_numbered_row = bool(re.match(r"^\d{1,2}\s+[A-Za-z]", name))
         name_no_sno = re.sub(r"^\d{1,2}\s+(?=[A-Za-z])", "", name).strip()
 
-        # Pure wrapped description line (no numbers) -> attach to previous item name.
-        if not nums and items and name_no_sno and re.search(r"[A-Za-z]{2,}", name_no_sno):
+        # Orphan numeric row shifted up by slight receipt skew -> save for the next item-name-only row.
+        if nums and (len(name_no_sno) < 2 or not re.search(r"[A-Za-z]{2,}", name_no_sno)):
+            pending_nums.append((nums, has_gst_pct, conf))
+            continue
+
+        # Item-name-only row matching previously skewed orphan numbers -> pair them!
+        if not nums and pending_nums and name_no_sno and re.search(r"[A-Za-z]{2,}", name_no_sno):
+            p_nums, p_gst, p_conf = pending_nums.pop(0)
+            built = _build_item(name_no_sno, p_nums, p_gst, min(conf, p_conf))
+            if built is not None:
+                items.append(built)
+            continue
+
+        # Pure wrapped description line (no numbers, not a new numbered row) -> attach to previous item name.
+        if not nums and not is_numbered_row and items and name_no_sno and re.search(r"[A-Za-z]{2,}", name_no_sno):
             if not re.match(r"^\d+g$", name_no_sno, re.IGNORECASE) or len(items[-1].name) < 60:
                 items[-1].name = f"{items[-1].name} {name_no_sno}".strip()
             continue
@@ -685,38 +727,9 @@ def _extract_table_items(rows: list[list[BoxLine]]) -> list[ExtractedLineItem]:
         if not nums:
             continue
 
-        # Fix reversed OCR token "00'66" / "0066" on rare skewed lines only via numeric guard.
-        mrp = qty = rate = amount = None
-        if len(nums) >= 4:
-            mrp, qty, rate, amount = nums[-4], nums[-3], nums[-2], nums[-1]
-        elif len(nums) == 3:
-            qty, rate, amount = nums[0], nums[1], nums[2]
-        elif len(nums) == 2:
-            qty, amount = nums[0], nums[1]
-        elif len(nums) == 1:
-            amount = nums[0]
-
-        if amount is None or amount <= 0:
-            continue
-
-        conf = row_confidence(row)
-        uncertain = conf < 0.72
-        if qty is not None and rate is not None and amount is not None and not has_gst_pct:
-            expected = round(qty * rate, 2)
-            if abs(expected - amount) > 0.75:
-                uncertain = True
-
-        items.append(
-            ExtractedLineItem(
-                name=name_no_sno,
-                mrp=round(mrp, 2) if mrp is not None else None,
-                qty=round(qty, 3) if qty is not None else None,
-                rate=round(rate, 2) if rate is not None else None,
-                amount=round(amount, 2) if amount is not None else None,
-                confidence=round(conf, 3),
-                uncertain=uncertain,
-            )
-        )
+        built = _build_item(name_no_sno, nums, has_gst_pct, conf)
+        if built is not None:
+            items.append(built)
 
     return items
 

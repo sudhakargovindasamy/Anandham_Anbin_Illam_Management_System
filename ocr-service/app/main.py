@@ -97,6 +97,38 @@ async def scan_receipt(
 
     parsed = parse_receipt(tokens, receipt_type)
     warnings = list(engine_warnings) + list(parsed["warnings"])
+
+    # Auto-recalculate: if extracted item sum differs from receipt total, deskew + re-scan once
+    # and keep the better pass only if its sum matches the receipt total closer.
+    def _sum_gap(p: dict) -> float | None:
+        if not p["isBill"] or not p["items"] or p["totalAmount"].value is None:
+            return None
+        item_sum = sum(it.amount for it in p["items"] if it.amount is not None)
+        if item_sum <= 0:
+            return None
+        target = p["grossAmount"] if p["grossAmount"] is not None else float(p["totalAmount"].value)
+        return abs(item_sum - target)
+
+    orig_gap = _sum_gap(parsed)
+    if orig_gap is not None and orig_gap > 1.5:
+        try:
+            retry_tokens, retry_type, retry_hw = await anyio.to_thread.run_sync(
+                orchestrator.rescan_deskewed, image_bgr, rotation_deg, mode
+            )
+            retry_parsed = parse_receipt(retry_tokens, retry_type)
+            retry_gap = _sum_gap(retry_parsed)
+            if retry_parsed["isBill"] and retry_gap is not None and (
+                retry_gap + 0.01 < orig_gap
+                or (abs(retry_gap - orig_gap) <= 0.01 and len(retry_parsed["items"]) > len(parsed["items"]))
+            ):
+                tokens, receipt_type, handwriting_detected = retry_tokens, retry_type, retry_hw
+                parsed = retry_parsed
+                warnings = list(engine_warnings) + list(parsed["warnings"])
+                if retry_gap <= 1.5:
+                    warnings.append("Auto-deskewed and recalculated line items to match receipt total.")
+        except Exception:
+            log.warning("Deskew recalculation retry failed; keeping initial OCR result", exc_info=True)
+
     elapsed_ms = int((time.perf_counter() - started) * 1000)
 
     log.info(

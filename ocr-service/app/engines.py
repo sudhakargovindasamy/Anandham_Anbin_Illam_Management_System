@@ -389,3 +389,25 @@ class OcrOrchestrator:
         engine_used = self.rapid.name
         h, w = best_img.shape[:2]
         return best_tokens, best_angle, engine_used, receipt_type, handwriting_detected, w, h, warnings
+
+    def rescan_deskewed(
+        self,
+        image_bgr: np.ndarray,
+        rotation_deg: int,
+        mode: str = "auto",
+    ) -> tuple[list[OcrLineToken], ReceiptType, bool]:
+        """Re-run OCR once after deskewing when extracted line items do not sum to receipt total."""
+        max_dim = max(800, min(2000, int(os.getenv("OCR_MAX_DIM", "1600"))))
+        cropped, was_cropped = detect_receipt_roi(image_bgr)
+        work = resize_for_ocr(cropped if was_cropped else image_bgr, max_dim=max_dim, min_dim=720)
+        rotated = rotate_image(work, rotation_deg)
+        deskewed = deskew_image(rotated)
+        stamp_score = detect_purple_stamp_score(deskewed)
+        prepared = (
+            deskewed
+            if (mode == "handwriting" or stamp_score >= 0.008)
+            else enhance_for_printed_ocr(deskewed)
+        )
+        tokens = self.rapid.run(prepared, use_cls=False)
+        receipt_type, handwriting_detected = classify_receipt_type(deskewed, tokens)
+        return tokens, receipt_type, handwriting_detected
