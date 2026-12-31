@@ -22,6 +22,9 @@ MAX_UPLOAD_BYTES = int(os.getenv("OCR_MAX_UPLOAD_BYTES", str(15 * 1024 * 1024)))
 OCR_API_KEY = os.getenv("OCR_API_KEY", "").strip()
 ALLOWED_CONTENT_TYPES = {"image/jpeg", "image/jpg", "image/png", "image/webp"}
 
+if not OCR_API_KEY:
+    log.error("OCR_API_KEY is not configured; /ocr/scan will reject all requests (fail-closed, HTTP 503).")
+
 app = FastAPI(
     title="Anbin Illam Local OCR Service",
     version="1.0.0",
@@ -61,14 +64,23 @@ def health() -> OcrHealthResponse:
     )
 
 
+def require_ocr_api_key(x_ocr_api_key: str | None) -> None:
+    if not OCR_API_KEY:
+        raise HTTPException(
+            status_code=503,
+            detail="OCR service authentication is not configured (set OCR_API_KEY).",
+        )
+    if not x_ocr_api_key or not hmac.compare_digest(x_ocr_api_key, OCR_API_KEY):
+        raise HTTPException(status_code=401, detail="Invalid or missing OCR API key.")
+
+
 @app.post("/ocr/scan", response_model=OcrScanResponse)
 async def scan_receipt(
     file: UploadFile = File(...),
     mode: Literal["auto", "printed", "handwriting"] = Form("auto"),
     x_ocr_api_key: str | None = Header(default=None, alias="X-OCR-API-Key"),
 ) -> OcrScanResponse:
-    if OCR_API_KEY and not hmac.compare_digest(x_ocr_api_key or "", OCR_API_KEY):
-        raise HTTPException(status_code=401, detail="Invalid or missing OCR API key.")
+    require_ocr_api_key(x_ocr_api_key)
     started = time.perf_counter()
 
     content_type = (file.content_type or "").lower()
