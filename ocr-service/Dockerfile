@@ -24,7 +24,10 @@ RUN pip install --no-cache-dir -r requirements.txt \
     && pip uninstall -y opencv-python \
     && pip install --no-cache-dir --force-reinstall --no-deps "opencv-python-headless>=4.9.0,<5.0.0"
 
-COPY app ./app
+RUN groupadd --system appuser && useradd --system --gid appuser --create-home appuser
+COPY --chown=appuser:appuser app ./app
+ENV HOME=/home/appuser
+USER appuser
 
 EXPOSE 8090
 CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8090} --workers 1"]
