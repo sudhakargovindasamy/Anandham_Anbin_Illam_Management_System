@@ -1,9 +1,12 @@
 package com.anandham.foodmonitor.config;
 
+import com.anandham.foodmonitor.security.JwtTokenService;
 import com.anandham.foodmonitor.security.RestAccessDeniedHandler;
 import com.anandham.foodmonitor.security.RestAuthenticationEntryPoint;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.List;
 import javax.crypto.SecretKey;
@@ -21,9 +24,15 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
@@ -106,10 +115,32 @@ public class SecurityConfig {
     }
 
     @Bean
-    public JwtDecoder jwtDecoder(SecretKey jwtSecretKey) {
-        return NimbusJwtDecoder.withSecretKey(jwtSecretKey)
+    public JwtDecoder jwtDecoder(
+            SecretKey jwtSecretKey,
+            @Value("${app.jwt.reset-at-midnight:true}") boolean dailyResetEnabled,
+            @Value("${app.jwt.reset-zone:Asia/Kolkata}") String resetZone,
+            @Value("${app.jwt.reset-hour:2}") int resetHour,
+            @Value("${app.jwt.reset-minute:0}") int resetMinute) {
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(jwtSecretKey)
                 .macAlgorithm(MacAlgorithm.HS256)
                 .build();
+        if (dailyResetEnabled) {
+            ZoneId zone = JwtTokenService.parseZone(resetZone);
+            int safeHour = Math.max(0, Math.min(23, resetHour));
+            int safeMinute = Math.max(0, Math.min(59, resetMinute));
+            OAuth2TokenValidator<Jwt> defaultValidator = JwtValidators.createDefault();
+            OAuth2TokenValidator<Jwt> dailyCutoffValidator = (jwt) -> {
+                Instant issuedAt = jwt.getIssuedAt();
+                Instant lastReset = JwtTokenService.lastDailyReset(Instant.now(), zone, safeHour, safeMinute);
+                if (issuedAt == null || issuedAt.isBefore(lastReset)) {
+                    return OAuth2TokenValidatorResult.failure(
+                            new OAuth2Error("invalid_token", "Daily session reset at 2:00 AM IST. Please sign in again.", null));
+                }
+                return OAuth2TokenValidatorResult.success();
+            };
+            decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(defaultValidator, dailyCutoffValidator));
+        }
+        return decoder;
     }
 
     @Bean

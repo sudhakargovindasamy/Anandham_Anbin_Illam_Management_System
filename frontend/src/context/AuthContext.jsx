@@ -105,7 +105,7 @@ export function AuthProvider({ children }) {
     return () => window.removeEventListener('anandham:unauthorized', onUnauthorized)
   }, [logout])
 
-  // Auto-logout open tabs right when JWT expires (midnight 12:00 AM IST reset)
+  // Auto-logout open tabs right when JWT expires (daily 2:00 AM IST reset)
   useEffect(() => {
     if (!user) return undefined
     const token = getStoredToken()
