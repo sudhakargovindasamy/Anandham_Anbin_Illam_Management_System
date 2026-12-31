@@ -1,5 +1,6 @@
 import { Suspense, lazy } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
+import { AppIntroSplash } from './components/AppIntroSplash'
 import { InstallAppBanner } from './components/InstallAppBanner'
 import { LoadingSpinner } from './components/LoadingSpinner'
 import { MandatoryUpdateModal } from './components/MandatoryUpdateModal'
@@ -66,6 +67,7 @@ export function App() {
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      <AppIntroSplash />
       <InstallAppBanner />
       <MandatoryUpdateModal />
     </Suspense>

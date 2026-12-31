@@ -655,6 +655,36 @@
     backdrop-filter 750ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+.anbin-launch-splash {
+  z-index: 90;
+  --porcelain-ink: #18181b;
+  --porcelain-ink-muted: #52525b;
+  --porcelain-accent: #d62828;
+  --porcelain-accent-soft: rgba(214, 40, 40, 0.14);
+  --porcelain-accent-glow: rgba(214, 40, 40, 0.42);
+  --porcelain-slab-border: rgba(24, 24, 27, 0.14);
+  --porcelain-cap-bg: linear-gradient(155deg, #ffffff 0%, #f4f4f5 100%);
+  --porcelain-splash-bg: radial-gradient(circle at center, rgba(255, 255, 255, 0.99) 0%, rgba(250, 250, 250, 0.96) 58%, rgba(24, 24, 27, 0.8) 100%);
+}
+
+:root[data-theme='dark'] .anbin-launch-splash {
+  --porcelain-ink: #f3eeff;
+  --porcelain-ink-muted: #cbb8f6;
+  --porcelain-accent: #ff5719;
+  --porcelain-accent-soft: rgba(255, 87, 25, 0.18);
+  --porcelain-accent-glow: rgba(255, 114, 59, 0.56);
+  --porcelain-slab-border: rgba(203, 184, 246, 0.22);
+  --porcelain-cap-bg: linear-gradient(155deg, #211f2d 0%, #161520 100%);
+  --porcelain-splash-bg: radial-gradient(circle at center, rgba(20, 19, 28, 0.98) 0%, rgba(10, 10, 14, 0.96) 60%, rgba(6, 6, 9, 0.97) 100%);
+}
+
+.anbin-launch-emblem {
+  display: grid;
+  place-items: center;
+  color: var(--porcelain-ink);
+  filter: drop-shadow(0 0 18px var(--porcelain-accent-glow));
+}
+
 .anbin-splash.is-fading {
   opacity: 0;
   pointer-events: none;

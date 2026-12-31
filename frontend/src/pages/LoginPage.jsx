@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { AnbinIllamLogo } from '../components/FoodIllustrations'
+import { markLaunchIntroPlayed } from '../components/AppIntroSplash'
 import { Icon } from '../components/Icons'
 import { useTheme } from '../context/ThemeContext'
 import { useAuth } from '../hooks/useAuth'
@@ -69,6 +70,7 @@ export function LoginPage() {
   })
 
   useEffect(() => {
+    markLaunchIntroPlayed()
     warmUpBackend()
   }, [])
 
