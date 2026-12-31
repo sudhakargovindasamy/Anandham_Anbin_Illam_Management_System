@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 public class ReminderScheduler {
 
     private static final Logger log = LoggerFactory.getLogger(ReminderScheduler.class);
+    private static final ZoneId IST = ZoneId.of("Asia/Kolkata");
 
     private final NotificationService notificationService;
     private final ExpenseService expenseService;
@@ -23,18 +24,22 @@ public class ReminderScheduler {
         this.expenseService = expenseService;
     }
 
-    @Scheduled(cron = "${app.scheduler.reminder-cron:0 0 18 * * *}")
+    @Scheduled(
+            cron = "${app.scheduler.reminder-cron:0 0 18 * * *}",
+            zone = "${app.jwt.reset-zone:Asia/Kolkata}")
     public void sendNextDayReminders() {
-        LocalDate tomorrow = LocalDate.now().plusDays(1);
+        LocalDate tomorrow = LocalDate.now(IST).plusDays(1);
         int count = notificationService.dispatchUpcomingReminders(tomorrow);
         if (count > 0) {
             log.info("Dispatched {} upcoming duty reminders for {}", count, tomorrow);
         }
     }
 
-    @Scheduled(cron = "${app.scheduler.same-day-cron:0 0 8 * * *}")
+    @Scheduled(
+            cron = "${app.scheduler.same-day-cron:0 0 8 * * *}",
+            zone = "${app.jwt.reset-zone:Asia/Kolkata}")
     public void sendSameDayReminders() {
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(IST);
         int count = notificationService.dispatchSameDayReminders(today);
         if (count > 0) {
             log.info("Dispatched {} same-day duty reminders for {}", count, today);

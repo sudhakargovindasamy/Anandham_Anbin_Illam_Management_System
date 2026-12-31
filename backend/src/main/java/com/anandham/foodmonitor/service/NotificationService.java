@@ -22,6 +22,7 @@ import com.anandham.foodmonitor.security.CurrentUserService;
 import jakarta.persistence.criteria.Predicate;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.data.domain.Sort;
@@ -68,7 +69,7 @@ public class NotificationService {
     public void notifyCookingAssigned(Member member, List<Member> coCooks, LocalDate date) {
         String partnerText = formatPartnerText(member, coCooks);
         String title = "Cooking Duty Assigned (" + date + ")";
-        String message = "Anandham Hostel: You are scheduled for night cooking duty on " + date + partnerText + ".";
+        String message = "Anbin Illam: You are scheduled for night cooking duty on " + date + partnerText + ".";
         dispatchDualChannel(member, NotificationType.COOKING_ASSIGNED, title, message, date);
     }
 
@@ -89,14 +90,14 @@ public class NotificationService {
     @Transactional
     public void notifyCleaningAssigned(Member member, LocalDate date) {
         String title = "Cleaning Duty Assigned (" + date + ")";
-        String message = "Anandham Hostel: You are scheduled for kitchen cleaning duty on " + date + ".";
+        String message = "Anbin Illam: You are scheduled for kitchen cleaning duty on " + date + ".";
         dispatchDualChannel(member, NotificationType.CLEANING_ASSIGNED, title, message, date);
     }
 
     @Transactional
     public void notifyAssignmentChanged(Member member, String dutyLabel, LocalDate date, String detail) {
         String title = dutyLabel + " Assignment Updated (" + date + ")";
-        String message = "Anandham Hostel: " + detail;
+        String message = "Anbin Illam: " + detail;
         dispatchDualChannel(member, NotificationType.ASSIGNMENT_CHANGED, title, message, date);
     }
 
@@ -194,7 +195,7 @@ public class NotificationService {
         if (current.getMember() == null) {
             return new MyNotificationsResponse(0, List.of());
         }
-        dispatchSameDayReminders(LocalDate.now());
+        dispatchSameDayReminders(LocalDate.now(ZoneId.of("Asia/Kolkata")));
         Long memberId = current.getMember().getId();
         List<NotificationDto> items = notificationRepository
                 .findByRecipientMemberIdAndChannelOrderByCreatedAtDesc(memberId, NotificationChannel.IN_APP)
@@ -294,12 +295,13 @@ public class NotificationService {
         }
         notificationRepository.save(sms);
 
+        String lowerTitle = title != null ? title.toLowerCase() : "";
         String targetUrl = switch (type) {
             case COOKING_ASSIGNED -> "/cooking";
             case CLEANING_ASSIGNED -> "/cleaning";
-            default -> "/notifications";
+            default -> lowerTitle.contains("cooking") ? "/cooking" : lowerTitle.contains("cleaning") ? "/cleaning" : "/notifications";
         };
-        String tag = "anbin-" + type.name().toLowerCase() + "-" + referenceDate;
+        String tag = "anbin-" + type.name().toLowerCase() + "-" + referenceDate + "-" + Integer.toHexString(title != null ? title.hashCode() : 0);
         webPushService.sendToMember(member.getId(), title, message, targetUrl, tag);
     }
 }
