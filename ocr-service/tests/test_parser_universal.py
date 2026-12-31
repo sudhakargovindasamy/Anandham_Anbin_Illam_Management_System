@@ -286,6 +286,66 @@ def test_opposite_tilt_pending_name_and_sac_sku_prefix():
     assert round(sum(i.amount for i in parsed["items"] if i.amount is not None), 2) == 200.00
 
 
+def test_gpay_and_phonepe_valid_payment_screenshots():
+    gpay = parse_receipt(
+        make_tokens(
+            [
+                "Google Pay",
+                "Paid to Sri Murugan Stores",
+                "srimurugan@okicici",
+                "₹540.00",
+                "Completed",
+                "31 Dec 2026, 12:45 PM",
+                "UPI transaction ID",
+                "636512345678",
+            ]
+        ),
+        "PRINTED",
+    )
+    assert gpay["isBill"] is True
+    assert gpay["vendorName"].value == "Sri Murugan Stores"
+    assert gpay["totalAmount"].value == "540.00"
+    assert gpay["billDate"].value == "2026-12-31"
+    assert gpay["billNo"].value == "636512345678"
+
+    phonepe = parse_receipt(
+        make_tokens(
+            [
+                "PhonePe",
+                "Transaction Successful",
+                "Paid to KPN Fresh",
+                "kpnfresh@ybl",
+                "₹ 223.63",
+                "30 Dec 2026",
+                "UTR: 412345678901",
+            ]
+        ),
+        "PRINTED",
+    )
+    assert phonepe["isBill"] is True
+    assert phonepe["vendorName"].value == "KPN Fresh"
+    assert phonepe["totalAmount"].value == "223.63"
+    assert phonepe["billDate"].value == "2026-12-30"
+    assert phonepe["billNo"].value == "412345678901"
+
+
+def test_failed_or_pending_upi_screenshot_rejected():
+    failed = parse_receipt(
+        make_tokens(
+            [
+                "Google Pay",
+                "Paid to Sri Murugan Stores",
+                "₹540.00",
+                "Payment Failed",
+                "31 Dec 2026",
+            ]
+        ),
+        "PRINTED",
+    )
+    assert failed["isBill"] is False
+    assert "FAILED" in (failed["notBillReason"] or "").upper()
+
+
 if __name__ == "__main__":
     tests = [
         test_dmart_style_comma_total_and_total_items_guard,
@@ -298,6 +358,8 @@ if __name__ == "__main__":
         test_provision_store_and_dairy_stop_rules,
         test_tilted_receipt_virtual_bbox_deskew_aligns_prices,
         test_opposite_tilt_pending_name_and_sac_sku_prefix,
+        test_gpay_and_phonepe_valid_payment_screenshots,
+        test_failed_or_pending_upi_screenshot_rejected,
     ]
     for fn in tests:
         fn()

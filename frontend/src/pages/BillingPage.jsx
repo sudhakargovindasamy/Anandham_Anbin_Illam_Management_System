@@ -681,8 +681,8 @@ export function BillingPage() {
       {isAdmin && <KpiStrip items={kpiItems} />}
 
       <Card
-        title="Upload Receipt Photo"
-        subtitle="Take a live photo or choose from gallery. Original full quality is used for OCR and compressed only when saving."
+        title="Upload Receipt / UPI Payment Proof"
+        subtitle="Take a live receipt photo, choose from gallery, or upload a completed GPay/PhonePe/Paytm payment screenshot. Original quality is used for OCR and compressed only when saving."
         icon="receipt"
         className="no-print"
       >

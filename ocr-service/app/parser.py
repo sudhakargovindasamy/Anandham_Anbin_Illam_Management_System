@@ -981,6 +981,146 @@ def _detect_is_bill(
     return False, "Could not confirm this photo is a bill or receipt (missing shop, total, or bill keywords)."
 
 
+def _extract_upi_payment_info(rows: list[list[BoxLine]], raw_text: str) -> dict:
+    """Detect and validate GPay / PhonePe / Paytm / BHIM / Bank UPI payment screenshots."""
+    lower = (raw_text or "").lower()
+    app_kws = (
+        "google pay",
+        "gpay",
+        "g pay",
+        "phonepe",
+        "paytm",
+        "bhim",
+        "amazon pay",
+        "cred pay",
+        "upi transaction id",
+        "google transaction id",
+        "upi ref",
+        "utr",
+        "debited from",
+        "banking name",
+        "paid to",
+        "money sent",
+        "payment successful",
+        "transaction successful",
+        "paid successfully",
+    )
+    upi_handle_re = re.compile(r"[a-z0-9._\-]{2,}@(ok\w+|ybl|ibl|axl|paytm|upi|icici|hdfcbank|sbi|apl|axisbank)", re.IGNORECASE)
+    app_hits = sum(1 for kw in app_kws if kw in lower)
+    has_handle = bool(upi_handle_re.search(raw_text or ""))
+    has_txn_kw = bool(re.search(r"(upi\s*(?:transaction|txn|ref)|google\s*transaction\s*id|\butr\b|ref\s*no\.?\s*:?\s*\d{10,})", lower))
+
+    is_upi = (app_hits >= 2) or (app_hits >= 1 and (has_handle or has_txn_kw))
+    if not is_upi:
+        return {"is_upi": False}
+
+    # Strictly block failed / pending / declined / cancelled payment screenshots!
+    fail_re = re.compile(
+        r"\b(failed|unsuccessful|declined|payment\s*pending|transaction\s*pending|status\s*:?\s*pending|"
+        r"processing|cancelled|canceled|timed\s*out|could\s*not\s*complete|insufficient\s*funds|reversed|refunded)\b",
+        re.IGNORECASE,
+    )
+    is_failed_or_pending = bool(fail_re.search(lower))
+
+    success_re = re.compile(
+        r"\b(completed|successful|successfully|paid\s*to|sent\s*to|money\s*sent|debited\s*from|payment\s*done|paid\s*successfully)\b",
+        re.IGNORECASE,
+    )
+    has_success = bool(success_re.search(lower)) and not is_failed_or_pending
+
+    # Extract UTR / UPI Transaction ID (critical for duplicate screenshot fraud blocking!)
+    txn_id_field: ExtractedField | None = None
+    txn_patterns = [
+        re.compile(r"(?:upi\s*(?:transaction|txn|ref)\s*(?:id|no|num)?|google\s*transaction\s*id|\butr\b(?:\s*(?:no|number|id))?|ref\s*(?:no|id))\.?\s*[:\-]?\s*([A-Za-z0-9]{8,24})", re.IGNORECASE),
+    ]
+    for i, row in enumerate(rows):
+        txt = row_text(row)
+        conf = round(row_confidence(row), 3)
+        for pat in txn_patterns:
+            m = pat.search(txt)
+            if m and re.search(r"\d{6,}", m.group(1)):
+                txn_id_field = ExtractedField(value=m.group(1).strip(), confidence=conf, uncertain=conf < 0.72)
+                break
+        if txn_id_field is None and re.search(r"(upi\s*(?:transaction|txn|ref)|google\s*transaction|\butr\b)", txt, re.IGNORECASE) and i + 1 < len(rows):
+            next_txt = row_text(rows[i + 1]).strip()
+            m2 = re.match(r"^([A-Za-z0-9]{10,24})$", next_txt)
+            if m2 and re.search(r"\d{8,}", m2.group(1)):
+                txn_id_field = ExtractedField(value=m2.group(1), confidence=round(row_confidence(rows[i + 1]), 3), uncertain=False)
+        if txn_id_field is not None:
+            break
+
+    # Extract Payee name (e.g., "Paid to Sri Murugan Stores", "Sent to KPN Fresh", "To: Ramesh").
+    payee_val: str | None = None
+    payee_conf = 0.0
+    payee_skip_re = re.compile(r"^(google\s*pay|gpay|phonepe|paytm|bhim|completed|successful|paid|payment|transaction|₹|rs\.?)", re.IGNORECASE)
+    for i, row in enumerate(rows):
+        txt = row_text(row).strip()
+        m = re.match(r"^(?:paid\s+to|sent\s+to|transfer\s+to|to|banking\s+name)\s*[:\-]?\s*(.+)$", txt, re.IGNORECASE)
+        if m:
+            cand = m.group(1).strip(" -:|")
+            if len(cand) >= 2 and "@" not in cand and not payee_skip_re.match(cand) and not re.match(r"^[\d.,₹\s]+$", cand):
+                payee_val = cand[:80]
+                payee_conf = row_confidence(row)
+                break
+        elif re.match(r"^(?:paid\s+to|sent\s+to|to|banking\s+name)\s*:?\s*$", txt, re.IGNORECASE) and i + 1 < len(rows):
+            cand = row_text(rows[i + 1]).strip(" -:|")
+            if len(cand) >= 2 and "@" not in cand and not re.match(r"^[\d.,₹\s]+$", cand):
+                payee_val = cand[:80]
+                payee_conf = row_confidence(rows[i + 1])
+                break
+    payee_field = ExtractedField(
+        value=payee_val,
+        confidence=round(payee_conf, 3),
+        uncertain=not payee_val or payee_conf < 0.78,
+        reason="Verify payee/shop name from payment screenshot" if payee_val else "Payee name not detected — enter shop name manually",
+    )
+
+    # Extract paid amount (prefer prominent ₹ / Rs. / standalone decimal amount near top).
+    best_amt: tuple[float, float] | None = None
+    curr_re = re.compile(r"(?:₹|rs\.?|inr)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)", re.IGNORECASE)
+    standalone_amt_re = re.compile(r"^([1-9][0-9,]{0,6}(?:\.[0-9]{1,2})?)$")
+    for row in rows:
+        txt = row_text(row).strip()
+        if re.search(r"(transaction|utr|ref|account|debited|\d{10,}|20[2-3]\d)", txt, re.IGNORECASE) and not re.search(r"[₹]|rs\.?|inr", txt, re.IGNORECASE):
+            continue
+        conf = row_confidence(row)
+        m = curr_re.search(txt)
+        if m:
+            val = _parse_float(m.group(1))
+            if val is not None and 0 < val < 500_000:
+                best_amt = (round(val, 2), conf)
+                break
+        m2 = standalone_amt_re.match(txt)
+        if m2 and best_amt is None:
+            val = _parse_float(m2.group(1))
+            if val is not None and 1 <= val < 500_000 and not (2020 <= val <= 2035 and "." not in m2.group(1)):
+                best_amt = (round(val, 2), conf)
+
+    if best_amt is not None:
+        amt_field = ExtractedField(
+            value=f"{best_amt[0]:.2f}",
+            confidence=round(best_amt[1], 3),
+            uncertain=True,
+            reason="Amount extracted from UPI payment screenshot — verify exact paid amount",
+        )
+    else:
+        amt_field = ExtractedField(
+            value=None,
+            confidence=0.0,
+            uncertain=True,
+            reason="Payment amount not detected from screenshot — enter manually",
+        )
+
+    return {
+        "is_upi": True,
+        "is_failed_or_pending": is_failed_or_pending,
+        "has_success": has_success,
+        "payee": payee_field,
+        "txn_id": txn_id_field,
+        "amount": amt_field,
+    }
+
+
 def parse_receipt(
     tokens: list[OcrLineToken],
     receipt_type: ReceiptType,
@@ -989,21 +1129,72 @@ def parse_receipt(
     raw_lines = [row_text(r) for r in rows if row_text(r)]
     raw_text = "\n".join(raw_lines)
 
-    vendor = _extract_vendor(rows)
-    bill_date = _extract_date(rows, raw_text, receipt_type)
-    bill_no, bill_time = _extract_bill_meta(rows)
-    total_amount, gross, coinage = _extract_amounts(rows, receipt_type)
-    items = _extract_table_items(rows)
-    category = _guess_category(vendor.value, items, raw_text)
-    items_summary = build_items_summary(items)
-    is_bill, not_bill_reason = _detect_is_bill(
-        tokens, raw_text, receipt_type, vendor, bill_date, total_amount, items
-    )
+    # UPI / GPay / PhonePe / Paytm payment screenshot extraction when detected.
+    upi_info = _extract_upi_payment_info(rows, raw_text)
+    if upi_info["is_upi"]:
+        if upi_info["is_failed_or_pending"]:
+            is_bill = False
+            not_bill_reason = (
+                "This payment screenshot shows a FAILED, PENDING, or DECLINED transaction. "
+                "Only completed successful GPay/UPI payment screenshots are accepted."
+            )
+            vendor = upi_info["payee"]
+            bill_date = _extract_date(rows, raw_text, receipt_type)
+            total_amount = upi_info["amount"]
+            bill_no = upi_info["txn_id"]
+            bill_time = _extract_bill_meta(rows)[1]
+            gross = coinage = None
+            items = []
+            category = ExtractedField(
+                value="GROCERIES",
+                confidence=0.3,
+                uncertain=True,
+                reason="Select purchase category manually for UPI screenshot",
+            )
+            items_summary = ""
+        else:
+            vendor = upi_info["payee"]
+            bill_date = _extract_date(rows, raw_text, receipt_type)
+            bill_no = upi_info["txn_id"]
+            bill_time = _extract_bill_meta(rows)[1]
+            total_amount = upi_info["amount"]
+            gross = coinage = None
+            items = []
+            category = _guess_category(vendor.value, [], raw_text)
+            category.uncertain = True
+            category.reason = "Online payment screenshot has no item list — verify category"
+            items_summary = (
+                f"UPI Payment (Ref: {bill_no.value})" if bill_no and bill_no.value else "Online UPI Payment"
+            )
+            is_bill = bool(
+                total_amount.value
+                and (upi_info["has_success"] or (bill_no and bill_no.value))
+            )
+            not_bill_reason = (
+                None
+                if is_bill
+                else "Could not confirm this UPI screenshot is a completed successful payment (missing amount, success status, or UTR/Transaction ID)."
+            )
+    else:
+        vendor = _extract_vendor(rows)
+        bill_date = _extract_date(rows, raw_text, receipt_type)
+        bill_no, bill_time = _extract_bill_meta(rows)
+        total_amount, gross, coinage = _extract_amounts(rows, receipt_type)
+        items = _extract_table_items(rows)
+        category = _guess_category(vendor.value, items, raw_text)
+        items_summary = build_items_summary(items)
+        is_bill, not_bill_reason = _detect_is_bill(
+            tokens, raw_text, receipt_type, vendor, bill_date, total_amount, items
+        )
 
     # Cross-check line-item sum against gross/net when items exist.
     warnings: list[str] = []
     if not is_bill and not_bill_reason:
         warnings.append(not_bill_reason)
+    if is_bill and upi_info["is_upi"]:
+        warnings.append(
+            "Online payment (GPay/UPI) screenshot detected — verify Payee, UTR/Transaction ID, Amount, Date, and Category before saving."
+        )
     if items and total_amount.value is not None:
         item_sum = sum(it.amount for it in items if it.amount is not None)
         target = gross if gross is not None else float(total_amount.value)

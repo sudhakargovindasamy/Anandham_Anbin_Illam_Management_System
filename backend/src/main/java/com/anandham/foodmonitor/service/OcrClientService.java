@@ -39,16 +39,19 @@ public class OcrClientService {
 
     private final boolean enabled;
     private final String serviceUrl;
+    private final String apiKey;
     private final RestClient restClient;
     private final RestClient healthClient;
 
     public OcrClientService(
             @Value("${app.ocr.enabled:true}") boolean enabled,
             @Value("${app.ocr.service-url:http://localhost:8090}") String serviceUrl,
+            @Value("${app.ocr.api-key:}") String apiKey,
             @Value("${app.ocr.connect-timeout-seconds:5}") int connectTimeoutSeconds,
             @Value("${app.ocr.timeout-seconds:45}") int readTimeoutSeconds) {
         this.enabled = enabled;
         this.serviceUrl = serviceUrl == null ? "" : serviceUrl.trim().replaceAll("/+$", "");
+        this.apiKey = apiKey == null ? "" : apiKey.trim();
 
         SimpleClientHttpRequestFactory scanFactory = new SimpleClientHttpRequestFactory();
         scanFactory.setConnectTimeout(Duration.ofSeconds(Math.max(1, connectTimeoutSeconds)));
@@ -133,6 +136,9 @@ public class OcrClientService {
         } catch (IOException ex) {
             throw new BadRequestException("Unable to read uploaded receipt image");
         }
+        if (!hasValidImageSignature(bytes)) {
+            throw new BadRequestException("Invalid image file content. Upload a real JPEG, PNG, or WebP receipt photo.");
+        }
 
         String safeFilename = file.getOriginalFilename() != null && !file.getOriginalFilename().isBlank()
                 ? file.getOriginalFilename()
@@ -150,9 +156,13 @@ public class OcrClientService {
         body.add("mode", normalizedMode);
 
         try {
-            OcrScanResultDto result = restClient.post()
+            RestClient.RequestBodySpec requestSpec = restClient.post()
                     .uri("/ocr/scan")
-                    .contentType(MediaType.MULTIPART_FORM_DATA)
+                    .contentType(MediaType.MULTIPART_FORM_DATA);
+            if (!apiKey.isEmpty()) {
+                requestSpec = requestSpec.header("X-OCR-API-Key", apiKey);
+            }
+            OcrScanResultDto result = requestSpec
                     .body(body)
                     .retrieve()
                     .body(OcrScanResultDto.class);
@@ -185,6 +195,27 @@ public class OcrClientService {
                     "Local OCR service is offline (" + serviceUrl + "). Start ocr-service/start-ocr.bat or enter bill details manually.",
                     ex);
         }
+    }
+
+    private boolean hasValidImageSignature(byte[] bytes) {
+        if (bytes == null || bytes.length < 12) {
+            return false;
+        }
+        // JPEG: FF D8 FF
+        if ((bytes[0] & 0xFF) == 0xFF && (bytes[1] & 0xFF) == 0xD8 && (bytes[2] & 0xFF) == 0xFF) {
+            return true;
+        }
+        // PNG: 89 50 4E 47 0D 0A 1A 0A
+        if ((bytes[0] & 0xFF) == 0x89 && bytes[1] == 'P' && bytes[2] == 'N' && bytes[3] == 'G'
+                && bytes[4] == 0x0D && bytes[5] == 0x0A && bytes[6] == 0x1A && bytes[7] == 0x0A) {
+            return true;
+        }
+        // WebP: RIFF....WEBP
+        if (bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'F'
+                && bytes[8] == 'W' && bytes[9] == 'E' && bytes[10] == 'B' && bytes[11] == 'P') {
+            return true;
+        }
+        return false;
     }
 
     private String extractDetail(String body) {

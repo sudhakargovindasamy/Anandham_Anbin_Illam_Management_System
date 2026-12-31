@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import hmac
 import logging
 import os
 import time
 from typing import Literal
 
 import anyio
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.engines import OcrOrchestrator
@@ -18,6 +19,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 log = logging.getLogger("anbin-illam-ocr")
 
 MAX_UPLOAD_BYTES = int(os.getenv("OCR_MAX_UPLOAD_BYTES", str(15 * 1024 * 1024)))
+OCR_API_KEY = os.getenv("OCR_API_KEY", "").strip()
 ALLOWED_CONTENT_TYPES = {"image/jpeg", "image/jpg", "image/png", "image/webp"}
 
 app = FastAPI(
@@ -63,7 +65,10 @@ def health() -> OcrHealthResponse:
 async def scan_receipt(
     file: UploadFile = File(...),
     mode: Literal["auto", "printed", "handwriting"] = Form("auto"),
+    x_ocr_api_key: str | None = Header(default=None, alias="X-OCR-API-Key"),
 ) -> OcrScanResponse:
+    if OCR_API_KEY and not hmac.compare_digest(x_ocr_api_key or "", OCR_API_KEY):
+        raise HTTPException(status_code=401, detail="Invalid or missing OCR API key.")
     started = time.perf_counter()
 
     content_type = (file.content_type or "").lower()
