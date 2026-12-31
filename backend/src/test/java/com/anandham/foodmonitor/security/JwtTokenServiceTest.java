@@ -48,4 +48,11 @@ class JwtTokenServiceTest {
         assertThat(JwtTokenService.lastDailyReset(afterTwoAm, IST, 2, 0))
                 .isEqualTo(ZonedDateTime.of(2026, 12, 31, 2, 0, 0, 0, IST).toInstant());
     }
+
+    @Test
+    void shouldExpireTokensAfterFiveHoursWhenDailyResetDisabled() {
+        JwtTokenService service = new JwtTokenService(null, 300, false, "Asia/Kolkata", 2, 0);
+        Instant now = ZonedDateTime.of(2026, 12, 31, 10, 0, 0, 0, IST).toInstant();
+        assertThat(service.resolveExpiresAt(now)).isEqualTo(now.plusSeconds(5L * 3600L));
+    }
 }

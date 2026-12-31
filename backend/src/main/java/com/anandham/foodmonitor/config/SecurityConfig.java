@@ -136,7 +136,7 @@ public class SecurityConfig {
     @Bean
     public JwtDecoder jwtDecoder(
             SecretKey jwtSecretKey,
-            @Value("${app.jwt.reset-at-midnight:true}") boolean dailyResetEnabled,
+            @Value("${app.jwt.reset-at-midnight:false}") boolean dailyResetEnabled,
             @Value("${app.jwt.reset-zone:Asia/Kolkata}") String resetZone,
             @Value("${app.jwt.reset-hour:2}") int resetHour,
             @Value("${app.jwt.reset-minute:0}") int resetMinute) {

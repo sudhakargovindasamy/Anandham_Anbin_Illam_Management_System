@@ -23,6 +23,7 @@ import {
   unsubscribeFromPhonePush,
 } from '../utils/push'
 import {
+  clearLocalPasskeyIfMatches,
   isPlatformBiometricAvailable,
   markLocalPasskey,
   registerPasskey,
@@ -83,7 +84,9 @@ export function ProfilePage() {
     ]).then(([supported, devices]) => {
       if (!active) return
       const list = Array.isArray(devices) ? devices : []
-      markLocalPasskey(list.length > 0)
+      if (list.length === 0) {
+        markLocalPasskey(false)
+      }
       setBioState((prev) => ({ ...prev, supported: Boolean(supported), devices: list }))
     })
     return () => {
@@ -306,7 +309,7 @@ export function ProfilePage() {
       await passkeyApi.remove(id)
       const list = await passkeyApi.status()
       const next = Array.isArray(list) ? list : []
-      markLocalPasskey(next.length > 0)
+      clearLocalPasskeyIfMatches(id, next)
       setBioState((prev) => ({
         ...prev,
         devices: next,

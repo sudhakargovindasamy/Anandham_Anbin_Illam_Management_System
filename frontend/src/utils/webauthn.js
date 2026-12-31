@@ -2,6 +2,8 @@ import { passkeyApi } from '../services/api'
 
 const LAST_USER_KEY = 'anbin_last_username'
 const LOCAL_PASSKEY_KEY = 'anbin_has_passkey'
+const LOCAL_PASSKEY_ROW_ID_KEY = 'anbin_local_passkey_row_id'
+const BIO_SESSION_KEY = 'anbin_bio_unlocked_session'
 
 export function isWebAuthnSupported() {
   return (
@@ -42,12 +44,16 @@ export function getLastUsername() {
   }
 }
 
-export function markLocalPasskey(enabled) {
+export function markLocalPasskey(enabled, rowId = null) {
   try {
     if (enabled) {
       window.localStorage.setItem(LOCAL_PASSKEY_KEY, '1')
+      if (rowId != null) {
+        window.localStorage.setItem(LOCAL_PASSKEY_ROW_ID_KEY, String(rowId))
+      }
     } else {
       window.localStorage.removeItem(LOCAL_PASSKEY_KEY)
+      window.localStorage.removeItem(LOCAL_PASSKEY_ROW_ID_KEY)
     }
   } catch {
     // Ignore storage errors
@@ -60,6 +66,56 @@ export function hasLocalPasskeyFlag() {
   } catch {
     return false
   }
+}
+
+export function clearLocalPasskeyIfMatches(removedRowId, remainingDevices) {
+  try {
+    if (!Array.isArray(remainingDevices) || remainingDevices.length === 0) {
+      markLocalPasskey(false)
+      return
+    }
+    const storedId = window.localStorage.getItem(LOCAL_PASSKEY_ROW_ID_KEY)
+    if (storedId && removedRowId != null && String(removedRowId) === storedId) {
+      markLocalPasskey(false)
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function markBiometricSessionUnlocked() {
+  try {
+    window.sessionStorage.setItem(BIO_SESSION_KEY, '1')
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function isBiometricSessionUnlocked() {
+  try {
+    return window.sessionStorage.getItem(BIO_SESSION_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+export function clearBiometricSessionUnlocked() {
+  try {
+    window.sessionStorage.removeItem(BIO_SESSION_KEY)
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function isMobileOrStandalone() {
+  if (typeof window === 'undefined') return false
+  const standalone = Boolean(
+    window.matchMedia?.('(display-mode: standalone)').matches ||
+      window.navigator.standalone === true
+  )
+  const coarse = Boolean(window.matchMedia?.('(pointer: coarse)').matches)
+  const mobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(window.navigator.userAgent || '')
+  return standalone || coarse || mobileUa
 }
 
 function b64UrlToBytes(b64url) {
@@ -124,7 +180,8 @@ export async function registerPasskey() {
     attestationObject: bytesToB64Url(credential.response.attestationObject),
     deviceLabel: detectDeviceLabel(),
   })
-  markLocalPasskey(true)
+  markLocalPasskey(true, result?.id)
+  markBiometricSessionUnlocked()
   return result
 }
 
@@ -166,5 +223,6 @@ export async function unlockWithPasskey(usernameHint = '') {
     saveLastUsername(response.user.username)
   }
   markLocalPasskey(true)
+  markBiometricSessionUnlocked()
   return response
 }
