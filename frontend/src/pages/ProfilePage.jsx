@@ -82,7 +82,8 @@ export function ProfilePage() {
       pushApi.status().catch(() => null),
     ]).then(([localSub, serverStatus]) => {
       if (!active) return
-      const isOn = Boolean(localSub) && (serverStatus ? Number(serverStatus.subscriptionCount || 0) > 0 : true)
+      const serverCount = serverStatus?.deviceCount ?? serverStatus?.subscriptionCount
+      const isOn = Boolean(localSub) && (serverCount !== undefined ? Number(serverCount) > 0 : true)
       setPushState((prev) => ({
         ...prev,
         subscribed: isOn,
