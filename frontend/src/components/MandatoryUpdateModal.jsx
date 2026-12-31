@@ -1,34 +1,22 @@
 import { useCallback, useEffect, useState } from 'react'
-import { AnbinIllamLogo } from './FoodIllustrations'
 import { Button } from './Button'
+import { AnbinIllamLogo } from './FoodIllustrations'
+import {
+  UPDATE_EVENT_NAME,
+  applyAppUpdate,
+  checkRemoteAppVersion,
+} from '../utils/appUpdate'
 
-/* global __APP_VERSION__ */
-const CURRENT_VERSION = typeof __APP_VERSION__ !== 'undefined' ? String(__APP_VERSION__) : 'dev'
-const CHECK_INTERVAL_MS = 5 * 60 * 1000
+const CHECK_INTERVAL_MS = 2 * 60 * 1000
 
 export function MandatoryUpdateModal() {
   const [updateInfo, setUpdateInfo] = useState(null)
   const [updating, setUpdating] = useState(false)
 
   const checkForUpdate = useCallback(async () => {
-    if (import.meta.env.DEV) return
-    try {
-      const res = await fetch(`/version.json?t=${Date.now()}`, {
-        method: 'GET',
-        cache: 'no-store',
-        headers: {
-          'Cache-Control': 'no-cache',
-          Pragma: 'no-cache',
-        },
-      })
-      if (!res.ok) return
-      const data = await res.json()
-      const remoteVersion = data?.version ? String(data.version) : ''
-      if (remoteVersion && remoteVersion !== CURRENT_VERSION) {
-        setUpdateInfo({ version: remoteVersion, builtAt: data?.builtAt || null })
-      }
-    } catch {
-      // Ignore offline/transient check errors
+    const result = await checkRemoteAppVersion()
+    if (result.hasUpdate && result.remoteVersion) {
+      setUpdateInfo({ version: result.remoteVersion, builtAt: result.builtAt || null })
     }
   }, [])
 
@@ -43,42 +31,28 @@ export function MandatoryUpdateModal() {
         checkForUpdate()
       }
     }
+    const onUpdateEvent = (event) => {
+      const detail = event?.detail
+      if (detail?.version) {
+        setUpdateInfo({ version: detail.version, builtAt: detail.builtAt || null })
+      }
+    }
 
     window.addEventListener('focus', onFocus)
     document.addEventListener('visibilitychange', onVisibility)
+    window.addEventListener(UPDATE_EVENT_NAME, onUpdateEvent)
 
     return () => {
       window.clearInterval(interval)
       window.removeEventListener('focus', onFocus)
       document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener(UPDATE_EVENT_NAME, onUpdateEvent)
     }
   }, [checkForUpdate])
 
   const handleUpdateNow = async () => {
     setUpdating(true)
-    try {
-      if ('caches' in window) {
-        const keys = await caches.keys()
-        await Promise.all(keys.map((key) => caches.delete(key)))
-      }
-      if ('serviceWorker' in navigator) {
-        const regs = await navigator.serviceWorker.getRegistrations()
-        await Promise.all(
-          regs.map(async (reg) => {
-            if (reg.waiting) {
-              reg.waiting.postMessage({ type: 'SKIP_WAITING' })
-            }
-            await reg.update().catch(() => {})
-          })
-        )
-      }
-    } catch {
-      // Proceed straight to hard reload even if cache cleanup fails partially
-    }
-
-    const nextUrl = new URL(window.location.href)
-    nextUrl.searchParams.set('v', updateInfo?.version || String(Date.now()))
-    window.location.replace(nextUrl.toString())
+    await applyAppUpdate(updateInfo?.version)
   }
 
   if (!updateInfo) return null
@@ -112,8 +86,9 @@ export function MandatoryUpdateModal() {
                 lineHeight: 1.5,
               }}
             >
-              A new version of <strong>Anbin Illam</strong> is available with the latest features
-              and fixes. Please update now to continue using the app.
+              A new version of <strong>Anbin Illam</strong> is available. Tap{' '}
+              <strong>Update Now</strong> to load the latest features directly — no need to rescan
+              or reinstall.
             </p>
           </div>
           <Button

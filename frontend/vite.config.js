@@ -28,6 +28,7 @@ export default defineConfig({
   plugins: [react(), versionJsonPlugin()],
   define: {
     __APP_VERSION__: JSON.stringify(BUILD_ID),
+    __APP_BUILT_AT__: JSON.stringify(BUILT_AT),
   },
   server: {
     port: 5173,

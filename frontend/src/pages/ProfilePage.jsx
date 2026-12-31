@@ -14,6 +14,7 @@ import { useAuth } from '../hooks/useAuth'
 import { useTheme } from '../context/ThemeContext'
 import { authApi } from '../services/api'
 import { formatApiError } from '../services/apiClient'
+import { applyAppUpdate, checkRemoteAppVersion, formatBuildLabel } from '../utils/appUpdate'
 import { validateImageFile } from '../utils/image'
 
 function ProfileLinkRow({ to, icon, title, subtitle, badge, onClick }) {
@@ -50,6 +51,12 @@ export function ProfilePage() {
   const [adminMenuOpen, setAdminMenuOpen] = useState(false)
   const [qrModalOpen, setQrModalOpen] = useState(false)
   const [photoViewerOpen, setPhotoViewerOpen] = useState(false)
+  const [updateState, setUpdateState] = useState({
+    checking: false,
+    updating: false,
+    availableVersion: '',
+    statusText: '',
+  })
 
   useEffect(() => {
     if (!photoFeedback) return undefined
@@ -108,6 +115,49 @@ export function ProfilePage() {
   const handleLogout = () => {
     logout()
     navigate('/login', { replace: true })
+  }
+
+  const handleCheckForUpdate = async () => {
+    setUpdateState((prev) => ({ ...prev, checking: true, statusText: '' }))
+    const result = await checkRemoteAppVersion()
+    if (result.status === 'dev') {
+      setUpdateState({
+        checking: false,
+        updating: false,
+        availableVersion: '',
+        statusText: 'Running local development build.',
+      })
+      return
+    }
+    if (result.status === 'error') {
+      setUpdateState({
+        checking: false,
+        updating: false,
+        availableVersion: '',
+        statusText: 'Could not check right now. Please try again with internet.',
+      })
+      return
+    }
+    if (result.hasUpdate) {
+      setUpdateState({
+        checking: false,
+        updating: false,
+        availableVersion: result.remoteVersion,
+        statusText: 'New version ready. Tap Update Now to install latest features.',
+      })
+      return
+    }
+    setUpdateState({
+      checking: false,
+      updating: false,
+      availableVersion: '',
+      statusText: 'You already have the latest version installed.',
+    })
+  }
+
+  const handleApplyUpdate = async () => {
+    setUpdateState((prev) => ({ ...prev, updating: true }))
+    await applyAppUpdate(updateState.availableVersion)
   }
 
   return (
@@ -250,6 +300,63 @@ export function ProfilePage() {
               </div>
             </div>
             <ThemeToggle />
+          </div>
+        </div>
+      </Card>
+
+      <Card title="App Update" icon="download" noPadding>
+        <div className="mobile-profile-list">
+          <div className="mobile-profile-link" style={{ flexWrap: 'wrap', gap: '0.75rem' }}>
+            <div className="mobile-profile-link-main" style={{ flex: '1 1 180px' }}>
+              <span className="mobile-profile-link-icon" aria-hidden="true">
+                <Icon name={updateState.availableVersion ? 'download' : 'check'} size={18} />
+              </span>
+              <div style={{ minWidth: 0 }}>
+                <div className="mobile-profile-link-title">
+                  {updateState.availableVersion ? 'Update Available' : 'Anbin Illam App'}
+                </div>
+                <div className="mobile-profile-link-sub">
+                  Build: {formatBuildLabel()} · No rescan or reinstall needed
+                </div>
+                {updateState.statusText && (
+                  <div
+                    className="mobile-profile-link-sub"
+                    style={{
+                      marginTop: '0.2rem',
+                      color: updateState.availableVersion
+                        ? 'var(--color-primary-text)'
+                        : 'var(--color-text-secondary)',
+                      fontWeight: 600,
+                    }}
+                  >
+                    {updateState.statusText}
+                  </div>
+                )}
+              </div>
+            </div>
+            <div className="row-wrap" style={{ gap: '0.45rem', flexShrink: 0 }}>
+              {updateState.availableVersion ? (
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  disabled={updateState.updating}
+                  onClick={handleApplyUpdate}
+                >
+                  {updateState.updating ? 'Updating...' : 'Update Now'}
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={updateState.checking || updateState.updating}
+                  onClick={handleCheckForUpdate}
+                >
+                  {updateState.checking ? 'Checking...' : 'Check for Updates'}
+                </Button>
+              )}
+            </div>
           </div>
         </div>
       </Card>
