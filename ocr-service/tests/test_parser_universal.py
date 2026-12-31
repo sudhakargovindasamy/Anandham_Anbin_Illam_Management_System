@@ -137,6 +137,97 @@ def test_handwritten_bill_flags_uncertain():
     assert parsed["category"].value == "FLOUR_GRAINS"
 
 
+def test_zepto_online_invoice():
+    parsed = parse_receipt(
+        make_tokens(
+            [
+                "ZEPTO MARKETPLACE PVT LTD",
+                "Tax Invoice",
+                "Invoice Number: ZPT-998812",
+                "Order Date: 2026-12-30",
+                "Item Name Qty Rate Total",
+                "Fresh Coriander 100g 1 15.00 15.00",
+                "Green Chilli 100g 1 18.00 18.00",
+                "Curd 500g 2 35.00 70.00",
+                "Delivery Fee 15.00",
+                "Grand Total ₹118.00",
+            ]
+        ),
+        "PRINTED",
+    )
+    assert parsed["isBill"] is True
+    assert parsed["vendorName"].value == "ZEPTO MARKETPLACE PVT LTD"
+    assert parsed["billNo"].value == "ZPT-998812"
+    assert parsed["billDate"].value == "2026-12-30"
+    assert parsed["totalAmount"].value == "118.00"
+    assert len(parsed["items"]) == 3
+
+
+def test_tneb_electricity_bill():
+    parsed = parse_receipt(
+        make_tokens(
+            [
+                "TANGEDCO - TNEB",
+                "ELECTRICITY BILL RECEIPT",
+                "Receipt No: EB-551209",
+                "Bill Date: 28/12/2026",
+                "Consumer No: 09-123-456-789",
+                "Amount Paid: Rs. 3,420.00",
+                "Status: PAID",
+            ]
+        ),
+        "PRINTED",
+    )
+    assert parsed["isBill"] is True
+    assert parsed["vendorName"].value == "TANGEDCO - TNEB"
+    assert parsed["billNo"].value == "EB-551209"
+    assert parsed["billDate"].value == "2026-12-28"
+    assert parsed["totalAmount"].value == "3420.00"
+    assert parsed["category"].value == "GAS_UTILITIES"
+
+
+def test_provision_store_and_dairy_stop_rules():
+    prov = parse_receipt(
+        make_tokens(
+            [
+                "LAKSHMI PROVISION STORES",
+                "Ph: 9840123456",
+                "Date: 30.12.26",
+                "Sugar 2kg 90.00",
+                "Tea Powder 250g 120.00",
+                "TOTAL : RS 210.00",
+            ]
+        ),
+        "PRINTED",
+    )
+    assert prov["isBill"] is True
+    assert prov["billDate"].value == "2026-12-30"
+    assert prov["totalAmount"].value == "210.00"
+    assert prov["category"].value == "GROCERIES"
+
+    dairy = parse_receipt(
+        make_tokens(
+            [
+                "AAVIN MILK PARLOUR",
+                "CASH BILL",
+                "Bill No: 308",
+                "Date: 31/12/2026",
+                "Item Qty Rate Amt",
+                "Aavin Blue Milk 500ml 6 20.00 120.00",
+                "Curd 500g 2 35.00 70.00",
+                "Amount Paid 200.00",
+                "Change 10.00",
+                "Total Amount 190.00",
+            ]
+        ),
+        "PRINTED",
+    )
+    assert dairy["isBill"] is True
+    assert dairy["totalAmount"].value == "190.00"
+    assert dairy["category"].value == "DAIRY_BEVERAGES"
+    assert len(dairy["items"]) == 2
+
+
 if __name__ == "__main__":
     tests = [
         test_dmart_style_comma_total_and_total_items_guard,
@@ -144,6 +235,9 @@ if __name__ == "__main__":
         test_gas_cylinder_receipt,
         test_non_bill_photo_rejected,
         test_handwritten_bill_flags_uncertain,
+        test_zepto_online_invoice,
+        test_tneb_electricity_bill,
+        test_provision_store_and_dairy_stop_rules,
     ]
     for fn in tests:
         fn()

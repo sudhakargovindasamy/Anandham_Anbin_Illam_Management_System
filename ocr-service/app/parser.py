@@ -221,7 +221,8 @@ def _extract_vendor(rows: list[list[BoxLine]]) -> ExtractedField:
     skip_re = re.compile(
         r"(tax\s*invo\s*[i1l]?\s*ce|taxinvo\s*[i1l]?\s*ce|cash\s*bill|cash\s*memo|memo\s*no|bill\s*no|bill\s*dt|"
         r"inv\s*no|invoice|gstin|gst\s*no|fssai|tin\s*no|cin\s*:|pan\s*:|reg\s*no|outlet\s*:|till\s*no|"
-        r"order\s*no|token\s*no|table\s*no|waiter|steward|operator|customer\s*no|payment\s*method|"
+        r"order\s*no|token\s*no|table\s*no|consumer\s*no|status\s*:|waiter|steward|operator|customer\s*no|payment\s*method|"
+        r"grand\s*total|net\s*amount|net\s*payable|sub\s*total|amount\s*paid|delivery\s*fee|round\s*off|rounding|"
         r"date\s*:|time\s*:|land\s*line|ph\s*:|phone|tel\s*:|email|www\.|\.com\b|\.in\b|"
         r"thank\s*you|visit\s*again|cashier|welcome|download|description|mrp|qty|rate|amount|"
         r"no\.\s*\d|main\s*rd|road|street|cross|floor|block|opp\.|near\s+|nagar|chennai|colony|"
@@ -257,8 +258,8 @@ def _extract_vendor(rows: list[list[BoxLine]]) -> ExtractedField:
             if 4 <= len(combined) <= 60 and store_re.search(combined):
                 return ExtractedField(value=combined, confidence=round(avg_conf, 3), uncertain=avg_conf < 0.72, reason=None)
 
-    candidates: list[tuple[str, float, bool]] = []
-    for row in rows[:10]:
+    candidates: list[tuple[str, float, bool, int]] = []
+    for row_idx, row in enumerate(rows[:10]):
         txt = row_text(row)
         cleaned = re.sub(r"^[^A-Za-z0-9&]+", "", txt)
         cleaned = re.sub(r"\s+", " ", cleaned).strip()
@@ -276,14 +277,14 @@ def _extract_vendor(rows: list[list[BoxLine]]) -> ExtractedField:
         if re.search(r"thank|again|visil|visit", cleaned, re.IGNORECASE):
             continue
         conf = row_confidence(row)
-        candidates.append((cleaned, conf, bool(store_re.search(cleaned))))
+        candidates.append((cleaned, conf, bool(store_re.search(cleaned)), row_idx))
 
     if not candidates:
         return ExtractedField(value=None, confidence=0.0, uncertain=True, reason="Vendor name not clearly detected")
 
-    # Prefer lines matching known store words and higher OCR confidence.
-    candidates.sort(key=lambda c: (1 if c[2] else 0, c[1], len(c[0])), reverse=True)
-    name, conf, is_store = candidates[0]
+    # Prefer known store keywords, higher confidence, and topmost header row.
+    candidates.sort(key=lambda c: (1 if c[2] else 0, round(c[1], 2), -c[3]), reverse=True)
+    name, conf, is_store, _ = candidates[0]
     uncertain = conf < 0.72 or (not is_store and conf < 0.85)
     reason = None if not uncertain else "Low OCR confidence or generic header — please verify shop name"
     return ExtractedField(value=name, confidence=round(conf, 3), uncertain=uncertain, reason=reason)
@@ -435,7 +436,7 @@ def _extract_bill_meta(rows: list[list[BoxLine]]) -> tuple[ExtractedField | None
     bill_time: ExtractedField | None = None
 
     no_re = re.compile(
-        r"(?:bill|inv(?:oice)?|receipt|memo|cash\s*memo|order)\s*(?:no|num|#)\.?\s*[:\-]?\s*([A-Za-z0-9/\-]{2,32})",
+        r"(?:bill|inv(?:oice)?|receipt|memo|cash\s*memo|order)\s*(?:number|num|no|#)\.?\s*[:\-]?\s*([A-Za-z0-9/\-]{2,32})",
         re.IGNORECASE,
     )
     time_re = re.compile(r"\b(\d{1,2}\s*:\s*\d{2}(?:\s*:\s*(?:AM|PM))?)\b", re.IGNORECASE)
@@ -470,7 +471,7 @@ def _extract_amounts(
     )
     net_re = re.compile(
         r"(net\s*amount|net\s*amt|net\s*total|net\s*payable|grand\s*total|amount\s*payable|total\s*payable|"
-        r"bill\s*amount|bill\s*total|amount\s*due|total\s*amount)",
+        r"amount\s*paid|total\s*paid|paid\s*amount|bill\s*amount|bill\s*total|amount\s*due|total\s*amount)",
         re.IGNORECASE,
     )
     exact_total_re = re.compile(r"(?<!sub\s)(?<!sub)\btotal\b", re.IGNORECASE)
@@ -597,9 +598,10 @@ def _extract_table_items(rows: list[list[BoxLine]]) -> list[ExtractedLineItem]:
         re.IGNORECASE,
     )
     stop_re = re.compile(
-        r"(gross\s*amount|net\s*amount|net\s*amt|net\s*total|net\s*payable|grand\s*total|coinage|round\s*off|"
-        r"no\.?\s*of\s*items|total\s*qty|total\s*items?|total\s*units?|total\s*pcs?|total\s*tax|total\s*gst|"
-        r"today'?s?\s*saving|your\s*saving|saving|cash\s*tender|cash\s*receiver|tendered|balance\s*due|"
+        r"(gross\s*amount|net\s*amount|net\s*amt|net\s*total|net\s*payable|grand\s*total|coinage|round\s*off|rounding|"
+        r"amount\s*paid|paid\s*amount|total\s*paid|change\b|balance\s*due|delivery\s*fee|packing\s*charge|handling\s*fee|platform\s*fee|"
+        r"no\.?\s*of\s*items|total\s*qty|total\s*items?|total\s*units?|total\s*pcs?|total\s*disc(?:ount)?|total\s*tax|total\s*gst|"
+        r"today'?s?\s*saving|your\s*saving|saving|cash\s*tender|cash\s*receiver|tendered|"
         r"sub\s*total|tax\s*%|taxable|cgst|sgst|igst|discount|amount\s*in\s*words|in\s*words|^rupees\s+|"
         r"card\s*payment|upi\s*ref|paid\s*via|authorized|signature|e\.\s*&\s*o\.e|subject\s*to|thank\s*you)",
         re.IGNORECASE,
@@ -750,14 +752,23 @@ def _guess_category(vendor: str | None, items: list[ExtractedLineItem], raw_text
         if hits:
             text_counts[cat] = hits
     if text_counts:
-        # Prefer specific non-GROCERIES category with highest keyword count.
         specific = {k: v for k, v in text_counts.items() if k != "GROCERIES"}
-        pool = specific if specific else text_counts
-        best_cat = max(pool, key=pool.get)
+        groc_hits = text_counts.get("GROCERIES", 0)
+        best_spec_cat = max(specific, key=specific.get) if specific else None
+        best_spec_hits = specific[best_spec_cat] if best_spec_cat else 0
+        if groc_hits >= 2 and groc_hits > best_spec_hits:
+            best_cat = "GROCERIES"
+            hits = groc_hits
+        elif best_spec_cat is not None:
+            best_cat = best_spec_cat
+            hits = best_spec_hits
+        else:
+            best_cat = "GROCERIES"
+            hits = groc_hits
         return ExtractedField(
             value=best_cat,
-            confidence=0.72 if pool[best_cat] >= 2 else 0.62,
-            uncertain=best_cat == "GROCERIES" or pool[best_cat] < 2,
+            confidence=0.72 if hits >= 2 else 0.62,
+            uncertain=best_cat == "GROCERIES" or hits < 2,
             reason="Matched vendor/receipt keywords — please confirm category",
         )
 
