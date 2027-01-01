@@ -23,6 +23,7 @@ import jakarta.persistence.criteria.Predicate;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.data.domain.Sort;
@@ -190,12 +191,45 @@ public class NotificationService {
     }
 
     @Transactional
+    public int dispatchSameDayEveningCookingReminders(LocalDate today) {
+        int created = 0;
+
+        CookingAssignment cooking = cookingAssignmentRepository.findByAssignmentDate(today).orElse(null);
+        if (cooking != null && cooking.getStatus() == AssignmentStatus.PENDING) {
+            List<Member> cooks = cooking.getMembers().stream().map(s -> s.getMember()).toList();
+            String title = "Evening Cooking Reminder (" + today + ")";
+            for (Member cook : cooks) {
+                boolean alreadySent = notificationRepository.existsByRecipientMemberIdAndTypeAndReferenceDateAndChannelAndTitle(
+                        cook.getId(), NotificationType.UPCOMING_REMINDER, today, NotificationChannel.IN_APP, title);
+                if (!alreadySent) {
+                    String partnerText = formatPartnerText(cook, cooks);
+                    dispatchDualChannel(
+                            cook,
+                            NotificationType.UPCOMING_REMINDER,
+                            title,
+                            "Anbin Illam: Evening reminder — today (" + today + ") is your cooking duty" + partnerText + ".",
+                            today);
+                    created++;
+                }
+            }
+        }
+
+        return created;
+    }
+
+    @Transactional
     public MyNotificationsResponse getMyNotifications() {
         User current = currentUserService.requireCurrentUser();
         if (current.getMember() == null) {
             return new MyNotificationsResponse(0, List.of());
         }
-        dispatchSameDayReminders(LocalDate.now(ZoneId.of("Asia/Kolkata")));
+        ZonedDateTime nowIst = ZonedDateTime.now(ZoneId.of("Asia/Kolkata"));
+        if (nowIst.getHour() >= 8) {
+            dispatchSameDayReminders(nowIst.toLocalDate());
+        }
+        if (nowIst.getHour() >= 18) {
+            dispatchSameDayEveningCookingReminders(nowIst.toLocalDate());
+        }
         Long memberId = current.getMember().getId();
         List<NotificationDto> items = notificationRepository
                 .findByRecipientMemberIdAndChannelOrderByCreatedAtDesc(memberId, NotificationChannel.IN_APP)

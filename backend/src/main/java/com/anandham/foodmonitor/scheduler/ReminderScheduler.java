@@ -47,6 +47,17 @@ public class ReminderScheduler {
     }
 
     @Scheduled(
+            cron = "${app.scheduler.same-day-evening-cron:0 0 18 * * *}",
+            zone = "${app.jwt.reset-zone:Asia/Kolkata}")
+    public void sendSameDayEveningCookingReminders() {
+        LocalDate today = LocalDate.now(IST);
+        int count = notificationService.dispatchSameDayEveningCookingReminders(today);
+        if (count > 0) {
+            log.info("Dispatched {} same-day evening cooking reminders for {}", count, today);
+        }
+    }
+
+    @Scheduled(
             cron = "${app.scheduler.read-notification-cleanup-cron:0 30 2 */5 * *}",
             zone = "${app.jwt.reset-zone:Asia/Kolkata}")
     public void cleanupReadNotifications() {
